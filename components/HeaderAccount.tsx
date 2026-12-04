@@ -159,6 +159,10 @@ export default function HeaderAccount() {
           <Link href="/mypage" role="menuitem" className="block px-4 py-2 text-sm text-[var(--ink)] hover:bg-[var(--green-bg)]">
             マイページ
           </Link>
+          {/* スマホではヘッダーに「チームを探す」がなく、下部タブも「スコア」になるため、ここから行けるようにする */}
+          <Link href="/teams" role="menuitem" className="block px-4 py-2 text-sm text-[var(--ink)] hover:bg-[var(--green-bg)]">
+            チームを探す
+          </Link>
         </div>
       )}
     </div>

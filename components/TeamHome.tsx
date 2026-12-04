@@ -11,6 +11,9 @@ import { fetchViewCounts } from '@/lib/postStats'
 import { SELECTED_TEAM_EVENT } from '@/lib/selectedTeam'
 import { useMyTeams } from '@/lib/useMyTeams'
 import { POST_TYPE_LABELS, type MatchPost, type MatchPostWithTeam, type MyTeamForPost, type PostType } from '@/lib/types'
+import { gameDateLabel, gameResult, gameScore } from '@/lib/games'
+import type { Game } from '@/lib/types'
+import { GameStatusBadge } from './GameInfoSummary'
 import LevelBadge from './LevelBadge'
 import PostCard from './PostCard'
 import PostMethodSheet from './PostMethodSheet'
@@ -171,28 +174,11 @@ function TeamHomeContent({
             チーム情報を編集
           </Link>
         </div>
-        <div className="grid grid-cols-3 gap-3 mt-3">
-          <Link
-            href="/mypage/games"
-            className="text-center border border-[var(--line)] text-[var(--ink)] font-bold py-2.5 rounded-xl text-sm hover:border-[var(--green)]/40 transition-colors"
-          >
-            試合を記録する
-          </Link>
-          <Link
-            href="/mypage/stats"
-            className="text-center border border-[var(--line)] text-[var(--ink)] font-bold py-2.5 rounded-xl text-sm hover:border-[var(--green)]/40 transition-colors"
-          >
-            成績
-          </Link>
-          <Link
-            href="/mypage/players"
-            className="text-center border border-[var(--line)] text-[var(--ink)] font-bold py-2.5 rounded-xl text-sm hover:border-[var(--green)]/40 transition-colors"
-          >
-            選手名簿
-          </Link>
-        </div>
       </section>
       <TeamSwitcher teams={teams} selectedId={team.id} onSelect={onSelect} />
+
+      {/* 最近の試合 */}
+      <RecentGames teamId={team.id} />
 
       {/* 2. 新着メッセージ */}
       <section className={CARD_CLASS}>
@@ -335,6 +321,108 @@ function TeamHomeContent({
         </span>
       </Link>
     </div>
+  )
+}
+
+type RecentGame = Pick<Game, 'id' | 'game_date' | 'opponent_name' | 'status' | 'end_reason' | 'forfeit_result' | 'defense_mode' | 'opponent_innings'> & {
+  runner_events: { is_offense: boolean }[]
+}
+
+const RECENT_GAMES_LIMIT = 3
+
+const RESULT_STYLES = {
+  勝: 'text-white bg-[var(--green)] border-[var(--green)]',
+  敗: 'text-white bg-[#A32D2D] border-[#A32D2D]',
+  分: 'text-[var(--ink-sub)] bg-[var(--bg)] border-[var(--line)]',
+} as const
+
+const RESULT_LABELS = { 勝: '勝ち', 敗: '負け', 分: '引き分け' } as const
+
+// 直近の試合（日付・相手・スコア・勝敗・入力中/確定）。押すとスコアページ
+function RecentGames({ teamId }: { teamId: string }) {
+  const [games, setGames] = useState<RecentGame[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    createClient()
+      .from('games')
+      .select('id, game_date, opponent_name, status, end_reason, forfeit_result, defense_mode, opponent_innings, runner_events(is_offense)')
+      .eq('team_id', teamId)
+      // 得点は to_base = 'H' の走者の行だけ（試合一覧と同じ数え方）
+      .eq('runner_events.to_base', 'H')
+      .order('game_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(RECENT_GAMES_LIMIT)
+      .then(({ data }) => {
+        if (!cancelled) setGames((data ?? []) as RecentGame[])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [teamId])
+
+  return (
+    <section className={CARD_CLASS}>
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <h2 className="text-base font-bold text-[var(--ink)]">最近の試合</h2>
+        <Link href="/mypage/games" className="text-[13px] font-bold text-[var(--green)] shrink-0">
+          すべて見る →
+        </Link>
+      </div>
+      {games === null ? (
+        <SkeletonLines count={2} />
+      ) : games.length === 0 ? (
+        <p className="text-sm text-[var(--ink-mute)] py-2">まだ試合の記録はありません。スマホで1打席ずつ記録できます。</p>
+      ) : (
+        <ul className="divide-y divide-[var(--line)] -mx-1">
+          {games.map((g) => {
+            const score = gameScore(g, g.runner_events)
+            const result = g.status === '確定' ? gameResult(g, score) : null
+            return (
+              <li key={g.id}>
+                <Link href={`/mypage/games/${g.id}`} className="flex items-center gap-3 px-1 py-2.5 hover:bg-[var(--bg)] rounded-lg transition-colors">
+                  <span
+                    className={`w-8 h-8 shrink-0 rounded-full border flex items-center justify-center text-[13px] font-black ${
+                      result ? RESULT_STYLES[result] : 'text-[var(--ink-mute)] border-dashed border-[var(--line)]'
+                    }`}
+                    aria-label={result ? RESULT_LABELS[result] : '未確定'}
+                  >
+                    {result ?? '–'}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs text-[var(--ink-mute)]">{gameDateLabel(g.game_date)}</span>
+                    <span className="block text-sm font-bold text-[var(--ink)] truncate">vs {g.opponent_name}</span>
+                  </span>
+                  <span className="flex flex-col items-end gap-1 shrink-0">
+                    <span className="text-base font-black text-[var(--ink)] tabular-nums">
+                      {score.our} - {score.opponent}
+                    </span>
+                    <GameStatusBadge status={g.status} />
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="grid grid-cols-2 gap-3 mt-4">
+        <Link
+          href="/mypage/games/new"
+          className="text-center bg-[var(--green)] text-white font-bold py-2.5 rounded-xl text-sm hover:opacity-90 transition-opacity"
+        >
+          試合を記録する
+        </Link>
+        <Link
+          href="/mypage/stats"
+          className="text-center border border-[var(--line)] text-[var(--ink)] font-bold py-2.5 rounded-xl text-sm hover:border-[var(--green)]/40 transition-colors"
+        >
+          成績を見る
+        </Link>
+      </div>
+      <Link href="/mypage/players" className="block text-center text-[13px] font-bold text-[var(--green)] mt-3 py-1">
+        選手名簿 →
+      </Link>
+    </section>
   )
 }
 

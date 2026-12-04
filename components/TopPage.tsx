@@ -258,6 +258,24 @@ export default function TopPage() {
               </div>
             </div>
           </section>
+
+          {/* スコアをつけるカード（ゲストのスコア。登録不要） */}
+          <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--ink-sub)]" />
+              <h2 className="font-bold text-[var(--ink)]">スコアをつける（登録不要）</h2>
+            </div>
+            <p className="text-sm text-[var(--ink-sub)] mb-3">スマホで1打席ずつ記録して、スコアをリンクで共有できます</p>
+            <Link
+              href="/scores/new"
+              className="block text-center bg-[var(--green)] text-white text-sm font-bold py-3 rounded-xl hover:opacity-90 transition-opacity"
+            >
+              スコアをつける
+            </Link>
+            <Link href="/scores" className="block text-center text-[13px] font-bold text-[var(--green)] mt-3 py-1">
+              この端末で記録した試合 →
+            </Link>
+          </section>
         </div>
       </div>
 

@@ -4,6 +4,12 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Logo from './Logo'
 import HeaderAccount from './HeaderAccount'
+import { isGuestScorePath, isTeamScorePath } from '@/lib/scoreNav'
+
+const navClass = (active: boolean) =>
+  `text-sm px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+    active ? 'bg-[var(--green-bg)] text-[var(--green)] font-medium' : 'text-[var(--ink-sub)] hover:text-[var(--green)]'
+  }`
 
 export default function Header() {
   const pathname = usePathname()
@@ -15,8 +21,16 @@ export default function Header() {
           <Logo />
           <span className="hidden sm:block">草野球マッチ</span>
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+        {/* スコア: 未ログインはゲストのスコア（スマホでも出す）、ログイン中はチームの試合（スマホは下部タブにあるので PC だけ）。
+            出し分けは表示前に付く data-auth（app/globals.css）で、ちらつかない */}
+        <Link href="/scores" className={`auth-guest-only ${navClass(isGuestScorePath(pathname))}`}>
+          スコア
+        </Link>
         <nav className="hidden sm:flex items-center gap-3">
+          <Link href="/mypage/games" className={`auth-member-only ${navClass(isTeamScorePath(pathname))}`}>
+            スコア
+          </Link>
           <Link
             href="/posts"
             className={`text-sm px-3 py-1.5 rounded-md transition-colors ${

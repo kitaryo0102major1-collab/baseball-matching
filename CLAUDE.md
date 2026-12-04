@@ -12,7 +12,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 
 | パス | 内容 | 主なコンポーネント |
 |---|---|---|
-| `/` | トップ。未ログインは通常のトップ、ログイン中は選択中チームの「チームホーム」（管理チームがなければ登録を促すカード＋通常のトップ） | `TopPage`、`TeamHome` |
+| `/` | トップ。未ログインは通常のトップ、ログイン中は選択中チームの「チームホーム」（管理チームがなければ登録を促すカード＋通常のトップ）。通常のトップには「スコアをつける（登録不要）」のカード、チームホームには「最近の試合」（直近3試合）と「試合を記録する」「成績を見る」 | `TopPage`、`TeamHome` |
 | `/posts` | 募集一覧。`?type=helper\|member` でタブ切替（なしは対戦相手） | `PostsPage`、`TeamTypePosts` |
 | `/posts/[id]` | 募集詳細・連絡先・公開チャット | `PostApplyCta`、`ChatArea` |
 | `/posts/[id]/edit` | 募集の編集 | `PostForm`、`TeamPostForm` |
@@ -27,14 +27,14 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力。攻撃と守備（「投手ごとの合計」は相手の回の得点、「相手も1打席ずつ」は攻撃と同じ流れ）、打席の間のプレー、直前の操作の取り消し、3アウトでの攻守交代、投手成績（シート）、試合終了（予定の回・サヨナラ・最終回の裏不要・時間切れ・コールド）と延長、「お疲れさまでした」画面。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput`、`PitchingSheet`、`GameOverPanel` |
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
 | `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
-| `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token` | `GuestGameCreate`、`GuestGameEditor`、`GuestEditLink` |
+| `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token`。この端末で記録した試合があれば、作成画面の上に「チーム登録すると、2試合分の通算成績が見られます」（閉じたら `hide_second_game_team_promo`） | `GuestGameCreate`、`GuestSecondGamePromo`、`GuestGameEditor`、`GuestEditLink` |
 | `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。入口はマイページとチームホームの「成績」 | `TeamStatsView` |
 | `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
 | `/invite/[token]` | チーム招待の受諾 | `AcceptInviteButton` |
 | `/login`、`/auth/callback` | Google ログイン | `GoogleLoginButton` |
 | `/privacy` | プライバシーポリシー | |
 
-共通レイアウトは `app/layout.tsx`（`Header`、`BottomTabBar`）。ページはサーバーで Cookie を読まずに配信しているので、ログイン状態で見た目を出し分けるときは、`<body>` 先頭のスクリプトが表示前に付ける `<html data-auth="in|out">` と、`globals.css` の `.auth-member-only` / `.auth-guest-only` を使う（下部タブの「マイページ／ログイン」がこの方式。表示後の変化は `BottomTabBar` が `onAuthStateChange` で追従）。トップページも同じ方式で、`.home-member`（`TeamHome`）と `.home-guest`（`TopPage`）を出し分ける。管理チームがないときは `TeamHome` が `<html data-no-team>` を付けて `TopPage` も見せる。middleware は `proxy.ts` で、`sb-` Cookie がある訪問者のセッションだけ更新する。
+共通レイアウトは `app/layout.tsx`（`Header`、`BottomTabBar`）。ページはサーバーで Cookie を読まずに配信しているので、ログイン状態で見た目を出し分けるときは、`<body>` 先頭のスクリプトが表示前に付ける `<html data-auth="in|out">` と、`globals.css` の `.auth-member-only` / `.auth-guest-only` を使う（下部タブは未ログインが「ホーム／募集一覧／チーム／ログイン」、ログイン中が「ホーム／募集一覧／スコア（/mypage/games）／マイページ」でこの方式。ヘッダーの「スコア」も未ログインは /scores（スマホでも表示）、ログイン中は /mypage/games（PC のみ）。スコアのページかは `lib/scoreNav.ts`。下部タブは試合一覧・試合の画面・成績・選手名簿にも出すが、打席入力と打順の画面には出さない（下に固定のボタンがあるため）。ログイン中のチーム一覧へはヘッダーの「チームを探す」（スマホはアカウントメニュー）とチームホームから。表示後の変化は `BottomTabBar` が `onAuthStateChange` で追従）。トップページも同じ方式で、`.home-member`（`TeamHome`）と `.home-guest`（`TopPage`）を出し分ける。管理チームがないときは `TeamHome` が `<html data-no-team>` を付けて `TopPage` も見せる。middleware は `proxy.ts` で、`sb-` Cookie がある訪問者のセッションだけ更新する。
 
 ## lib の共通処理
 

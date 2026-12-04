@@ -4,13 +4,17 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { isTeamScorePath } from '@/lib/scoreNav'
 
 interface Tab {
   href: string
   label: string
   icon: string
-  // ログイン状態で出し分けるタブ（app/globals.css の .auth-member-only / .auth-guest-only）
+  // ログイン状態で出し分けるタブ（app/globals.css の .auth-member-only / .auth-guest-only）。
+  // 表示前に付く <html data-auth> で CSS が出し分けるので、ログイン中でも「チーム」が一瞬見えることはない
   className?: string
+  // 今いるページのタブか（なければ href と同じパス）
+  isActive?: (pathname: string) => boolean
 }
 
 const TABS: Tab[] = [
@@ -28,6 +32,15 @@ const TABS: Tab[] = [
     href: '/teams',
     label: 'チーム',
     icon: 'M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 20v-2a4 4 0 0 0-3-3.9M16 2.1a4 4 0 0 1 0 7.8',
+    className: 'auth-guest-only',
+  },
+  {
+    // ログイン中は「チーム」の代わりにスコア（チームの試合一覧）。チーム一覧へはヘッダーとチームホームから
+    href: '/mypage/games',
+    label: 'スコア',
+    icon: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18',
+    className: 'auth-member-only',
+    isActive: isTeamScorePath,
   },
   {
     href: '/mypage',
@@ -46,6 +59,12 @@ const TABS: Tab[] = [
 // タブバーを出すページ（ログインページでは出さない）
 const TAB_BAR_PATHS = ['/', '/posts', '/teams', '/mypage']
 
+// スコアのページにも出す。ただし打席入力・打順の画面は下に固定のボタンがあるので出さない
+function showsTabBar(pathname: string) {
+  if (TAB_BAR_PATHS.includes(pathname)) return true
+  return isTeamScorePath(pathname) && !/\/(input|lineup)$/.test(pathname)
+}
+
 export default function BottomTabBar() {
   const pathname = usePathname()
 
@@ -57,7 +76,7 @@ export default function BottomTabBar() {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (!TAB_BAR_PATHS.includes(pathname)) return null
+  if (!showsTabBar(pathname)) return null
 
   return (
     <>
@@ -70,7 +89,7 @@ export default function BottomTabBar() {
       >
         <div className="grid grid-cols-4 h-16">
           {TABS.map((tab) => {
-            const active = tab.href === pathname
+            const active = tab.isActive ? tab.isActive(pathname) : tab.href === pathname
             return (
               <Link
                 key={tab.href}
