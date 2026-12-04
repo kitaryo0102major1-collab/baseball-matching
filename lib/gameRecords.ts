@@ -5,13 +5,37 @@
 // 送るときは記録を丸ごと送る（ゲストは save_guest_game、チームは lib/recordSenders.ts）。後から送った方が勝つ。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LineupRow } from './lineup'
+import type { EndReason } from './scoring/state'
 import type { PlateAppearance, RunnerEvent } from './scoring/types'
+
+// 投手ごとの合計（pitching_summaries の行）。守備を「投手ごとの合計」で記録する試合で使う
+export interface PitchingSummaryRow {
+  id: string
+  lineup_id: string
+  order_no: number
+  outs: number
+  bf: number
+  h: number
+  r: number
+  er: number
+  bb: number
+  hbp: number
+  so: number
+  hr: number
+}
 
 export interface GameRecords {
   lineups: LineupRow[]
   pas: PlateAppearance[]
   events: RunnerEvent[]
   opponentLineup: string[]
+  // 相手の回ごとの得点（投手ごとの合計の試合）。games.opponent_innings
+  opponentInnings: (number | null)[]
+  // 予定イニング（延長で増やす）。games.scheduled_innings
+  scheduledInnings: number
+  // 時間切れ・コールドで終えたとき。games.end_reason
+  endReason: EndReason
+  pitchingSummaries: PitchingSummaryRow[]
 }
 
 interface Draft {
@@ -33,7 +57,7 @@ export function readDraft(gameId: string): Draft | null {
     if (!raw) return null
     const d = JSON.parse(raw) as Draft
     if (!d?.records || !Array.isArray(d.records.pas) || !Array.isArray(d.records.events) || !Array.isArray(d.records.lineups)) return null
-    return { ...d, records: { ...d.records, opponentLineup: d.records.opponentLineup ?? [] } }
+    return d
   } catch {
     return null
   }
@@ -49,9 +73,10 @@ function writeDraft(gameId: string, draft: Draft) {
 }
 
 // 試合情報の画面などで games を保存したあと、ほかの端末の保存と取り違えないように基準を進める
-export function rebaseDraft(gameId: string, updatedAt: string) {
+// patch: 試合情報の画面で変えた、記録にも入っている項目（予定イニング）
+export function rebaseDraft(gameId: string, updatedAt: string, patch: Partial<GameRecords> = {}) {
   const d = readDraft(gameId)
-  if (d) writeDraft(gameId, { ...d, baseUpdatedAt: updatedAt })
+  if (d) writeDraft(gameId, { ...d, baseUpdatedAt: updatedAt, records: { ...d.records, ...patch } })
 }
 
 export function hasPendingDraft(gameId: string) {
@@ -137,10 +162,12 @@ export function useGameRecords({ gameId, server, serverUpdatedAt, send, meta }: 
   useEffect(() => {
     const draft = readDraft(gameId)
     if (draft && draft.pending > 0) {
-      recordsRef.current = draft.records
+      // 前の版で保存した端末の記録にない項目は、サーバーの記録で補う
+      const merged: GameRecords = { ...server, ...draft.records }
+      recordsRef.current = merged
       pendingRef.current = draft.pending
       baseRef.current = draft.baseUpdatedAt ?? serverUpdatedAt
-      setRecords(draft.records)
+      setRecords(merged)
       setPending(draft.pending)
       setSyncState('pending')
       setReady(true)
@@ -184,4 +211,29 @@ export function useGameRecords({ gameId, server, serverUpdatedAt, send, meta }: 
   )
 
   return { ready, records, commit, pending, syncState, conflict, dismissConflict: () => setConflict(false) }
+}
+
+// サーバーから読んだ試合と子の行から、端末に保存する記録の形を作る
+export function recordsFromServer(
+  game: {
+    opponent_lineup?: string[] | null
+    opponent_innings?: (number | null)[] | null
+    scheduled_innings: number
+    end_reason?: EndReason | null
+  },
+  lineups: LineupRow[],
+  pas: PlateAppearance[],
+  events: RunnerEvent[],
+  summaries: PitchingSummaryRow[]
+): GameRecords {
+  return {
+    lineups,
+    pas,
+    events,
+    opponentLineup: game.opponent_lineup ?? [],
+    opponentInnings: game.opponent_innings ?? [],
+    scheduledInnings: game.scheduled_innings,
+    endReason: game.end_reason ?? '通常',
+    pitchingSummaries: summaries,
+  }
 }

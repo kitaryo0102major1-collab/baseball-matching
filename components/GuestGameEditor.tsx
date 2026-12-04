@@ -29,11 +29,25 @@ export default function GuestGameEditor({ gameId }: { gameId: string }) {
     const draft = readDraft(gameId)
     const local = draft && draft.pending > 0 ? draft.records : null
     const result = await saveScoreGame(gameId, state.token, state.data, {
-      game: local ? { ...values, opponent_lineup: local.opponentLineup } : values,
-      ...(local ? { lineups: local.lineups.map((r) => ({ ...r })), plate_appearances: local.pas, runner_events: local.events } : {}),
+      game: local
+        ? {
+            ...values,
+            opponent_lineup: local.opponentLineup,
+            opponent_innings: local.opponentInnings ?? [],
+            end_reason: local.endReason ?? '通常',
+          }
+        : values,
+      ...(local
+        ? {
+            lineups: local.lineups.map((r) => ({ ...r })),
+            plate_appearances: local.pas,
+            runner_events: local.events,
+            pitching_summaries: local.pitchingSummaries ?? [],
+          }
+        : {}),
     })
     if (result.error) return '保存できませんでした。通信状態を確認して、もう一度お試しください。'
-    if (result.updatedAt) rebaseDraft(gameId, result.updatedAt)
+    if (result.updatedAt) rebaseDraft(gameId, result.updatedAt, { scheduledInnings: values.scheduled_innings })
     await refresh()
     setEditing(false)
     setNotice(result.conflict ? 'ほかの端末でも保存されていました。今保存した内容で上書きしています。' : '試合情報を保存しました。')

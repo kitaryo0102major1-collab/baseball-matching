@@ -177,6 +177,7 @@ export function referencedLineupError(
     lineups: Pick<LineupRow, 'id'>[]
     pas: { batter_lineup_id: string | null; pitcher_lineup_id: string | null }[]
     events: { runner_lineup_id: string | null }[]
+    pitchingSummaries?: { lineup_id: string }[]
   },
   nextRows: Pick<LineupRow, 'id'>[]
 ): string | null {
@@ -187,6 +188,7 @@ export function referencedLineupError(
     if (p.pitcher_lineup_id) used.add(p.pitcher_lineup_id)
   }
   for (const e of records.events) if (e.runner_lineup_id) used.add(e.runner_lineup_id)
+  for (const p of records.pitchingSummaries ?? []) used.add(p.lineup_id)
   const removedUsed = records.lineups.some((r) => !kept.has(r.id) && used.has(r.id))
-  return removedUsed ? '打席の記録がある出場は取り消せません。先に打席の入力画面で、その打席を取り消してください。' : null
+  return removedUsed ? '打席・投手成績の記録がある出場は取り消せません。先に打席の入力画面で、その記録を取り消してください。' : null
 }

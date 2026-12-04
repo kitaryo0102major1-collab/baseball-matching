@@ -61,13 +61,16 @@ export function buildBetweenRecord(state: GameState, moves: Move[], newId: () =>
       from_base: m.from,
       to_base: m.to,
       reason: m.reason,
-      earned: null,
+      // 守備の回の得点だけ、自責点か（失策・捕逸が絡めば false）
+      earned: !state.isOffense && m.to === 'H' ? m.earned !== false : null,
     }))
 }
 
 export type LastOperation =
   | { kind: 'pa'; pa: PlateAppearance; events: RunnerEvent[] }
   | { kind: 'play'; seq: number; events: RunnerEvent[] }
+  // 守備を「投手ごとの合計」で記録する試合の、相手の回の得点
+  | { kind: 'inning'; inning: number; runs: number }
 
 // 直前の操作: いちばん後に記録した走者の動きが属する打席、または打席の間のプレー
 export function lastOperation(pas: PlateAppearance[], events: RunnerEvent[]): LastOperation | null {
@@ -83,9 +86,41 @@ export function lastOperation(pas: PlateAppearance[], events: RunnerEvent[]): La
 
 // 取り消したあとの記録
 export function withoutOperation(op: LastOperation, pas: PlateAppearance[], events: RunnerEvent[]) {
+  if (op.kind === 'inning') return { pas, events }
   const ids = new Set(op.events.map((e) => e.id))
   return {
     pas: op.kind === 'pa' ? pas.filter((p) => p.id !== op.pa.id) : pas,
     events: events.filter((e) => !ids.has(e.id) && (op.kind !== 'pa' || e.plate_appearance_id !== op.pa.id)),
   }
+}
+
+// 回の並び（1回表=2, 1回裏=3, 2回表=4 …）
+function halfKey(battingFirst: boolean, inning: number, isOffense: boolean) {
+  return inning * 2 + (isOffense === battingFirst ? 0 : 1)
+}
+
+// 直前の操作（相手の回の得点も含む）。相手の回の得点は、その回が打席・走者の記録より後なら直前の操作
+export function lastOperationWithInnings(
+  battingFirst: boolean,
+  pas: PlateAppearance[],
+  events: RunnerEvent[],
+  opponentInnings: (number | null)[]
+): LastOperation | null {
+  const op = lastOperation(pas, events)
+  let lastInning = 0
+  opponentInnings.forEach((v, i) => {
+    if (v != null) lastInning = i + 1
+  })
+  if (lastInning === 0) return op
+  const opKey = !op ? -1 : op.kind === 'pa' ? halfKey(battingFirst, op.pa.inning, op.pa.is_offense) : op.kind === 'play' ? halfKey(battingFirst, op.events[0].inning, op.events[0].is_offense) : -1
+  if (halfKey(battingFirst, lastInning, false) > opKey) return { kind: 'inning', inning: lastInning, runs: opponentInnings[lastInning - 1] ?? 0 }
+  return op
+}
+
+// 相手の回の得点を1つ消す（後ろの空きは詰める）
+export function withoutInning(opponentInnings: (number | null)[], inning: number) {
+  const next = [...opponentInnings]
+  next[inning - 1] = null
+  while (next.length && next[next.length - 1] == null) next.pop()
+  return next
 }

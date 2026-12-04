@@ -143,8 +143,16 @@ const game = (over: Partial<ScoringGame> = {}): ScoringGame => ({
   lineup_size: 9,
   defense_mode: 'summary',
   opponent_innings: [],
+  scheduled_innings: 7,
   ...over,
 })
+
+// 「進む」で終えた守備の回（投手ごとの合計の試合で、相手の得点0を入れたのと同じ）
+const withDefenseDone = (g: ScoringGame, done: Set<number>): ScoringGame => {
+  const innings = [...g.opponent_innings]
+  for (const i of done) innings[i - 1] = innings[i - 1] ?? 0
+  return { ...g, opponent_innings: innings }
+}
 
 let created = 0
 function row(id: string, slot: number | null, over: Partial<LineupRow> = {}): LineupRow {
@@ -166,12 +174,13 @@ function row(id: string, slot: number | null, over: Partial<LineupRow> = {}): Li
 const lineup = Array.from({ length: 9 }, (_, i) => row(`p${i + 1}`, i + 1))
 
 // 打席を1つずつ記録して、状態を進める
-function play(g: ScoringGame, rows: LineupRow[], results: PaResult[], skipped = new Set<number>()) {
+function play(g0: ScoringGame, rows: LineupRow[], results: PaResult[], skipped = new Set<number>()) {
+  const g = withDefenseDone(g0, skipped)
   const pas: PlateAppearance[] = []
   const events: RunnerEvent[] = []
   let n = 0
   for (const result of results) {
-    const state = computeGameState(g, rows, pas, events, skipped)
+    const state = computeGameState(g, rows, pas, events)
     const p = predictPlay(result, state.bases, state.outs)
     const rec = buildOffenseRecord(
       state,
@@ -181,7 +190,7 @@ function play(g: ScoringGame, rows: LineupRow[], results: PaResult[], skipped = 
     pas.push(rec.pa)
     events.push(...rec.events)
   }
-  return { pas, events, state: computeGameState(g, rows, pas, events, skipped) }
+  return { pas, events, state: computeGameState(g, rows, pas, events) }
 }
 
 describe('computeGameState: 試合の状態', () => {
@@ -196,8 +205,8 @@ describe('computeGameState: 試合の状態', () => {
     expect(s).toMatchObject({ inning: 1, top: true, isOffense: false, defensePending: true })
   })
 
-  it('後攻: 守備の回を進めると1回裏の攻撃', () => {
-    const s = computeGameState(game({ batting_first: false }), lineup, [], [], new Set([1]))
+  it('後攻: 守備の回の得点を入れると1回裏の攻撃', () => {
+    const s = computeGameState(game({ batting_first: false, opponent_innings: [0] }), lineup, [], [])
     expect(s).toMatchObject({ inning: 1, top: false, isOffense: true, battingSlot: 1 })
   })
 
@@ -289,12 +298,13 @@ import { substituteRunners } from './state'
 
 // 打席と打席の間のプレーを挟みながら進める
 type Step = PaResult | { between: Parameters<typeof predictBetween>[0]; targets?: ('1' | '2' | '3')[] }
-function playSteps(g: ScoringGame, rows: LineupRow[], steps: Step[], skipped = new Set<number>()) {
+function playSteps(g0: ScoringGame, rows: LineupRow[], steps: Step[], skipped = new Set<number>()) {
+  const g = withDefenseDone(g0, skipped)
   const pas: PlateAppearance[] = []
   const events: RunnerEvent[] = []
   let n = 0
   for (const step of steps) {
-    const state = computeGameState(g, rows, pas, events, skipped)
+    const state = computeGameState(g, rows, pas, events)
     if (typeof step === 'string') {
       const p = predictPlay(step, state.bases, state.outs)
       const rec = buildOffenseRecord(
@@ -309,7 +319,7 @@ function playSteps(g: ScoringGame, rows: LineupRow[], steps: Step[], skipped = n
       events.push(...buildBetweenRecord(state, predictBetween(step.between, state.bases, targets), () => `id${++n}`))
     }
   }
-  return { pas, events, state: computeGameState(g, rows, pas, events, skipped) }
+  return { pas, events, state: computeGameState(g, rows, pas, events) }
 }
 
 describe('打席の間のプレー', () => {
@@ -376,7 +386,7 @@ describe('直前の操作の取り消し', () => {
     const { pas, events } = playSteps(game(), lineup, ['単打', '単打', { between: 'ボーク', targets: [] }])
     const op = lastOperation(pas, events)
     expect(op?.kind).toBe('play')
-    expect(op?.events).toHaveLength(2)
+    expect(op?.kind === 'play' && op.events).toHaveLength(2)
     const after = withoutOperation(op!, pas, events)
     expect(after.pas).toHaveLength(2)
     const s = computeGameState(game(), lineup, after.pas, after.events)

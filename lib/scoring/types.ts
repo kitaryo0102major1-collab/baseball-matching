@@ -91,4 +91,6 @@ export interface Move {
   from: FromBase
   to: ToBase
   reason: RunnerReason
+  // 守備の回の得点だけ: 自責点か（失策・捕逸が絡んだ得点は false と予想する）
+  earned?: boolean
 }

@@ -46,6 +46,7 @@ export async function saveScoreGame(
     lineups?: Record<string, unknown>[]
     plate_appearances?: object[]
     runner_events?: object[]
+    pitching_summaries?: object[]
   }
 ) {
   const { data: result, error } = await supabase.rpc('save_guest_game', {
@@ -55,7 +56,7 @@ export async function saveScoreGame(
     p_lineups: changes.lineups ?? data.lineups,
     p_plate_appearances: changes.plate_appearances ?? data.plate_appearances,
     p_runner_events: changes.runner_events ?? data.runner_events,
-    p_pitching_summaries: data.pitching_summaries,
+    p_pitching_summaries: changes.pitching_summaries ?? data.pitching_summaries,
     p_pitching_decisions: data.pitching_decisions,
     p_expected_updated_at: data.game.updated_at,
   })

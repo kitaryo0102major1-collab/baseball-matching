@@ -28,21 +28,14 @@ function GuestRecordsInput({ gameId, token, data }: { gameId: string; token: str
         game={data.game}
         ourName={data.game.guest_team_name || '自チーム'}
         opponentName={data.game.opponent_name}
-        rows={store.records.lineups}
-        initialPas={store.records.pas}
-        initialEvents={store.records.events}
+        records={store.records}
+        commit={store.commit}
         nameOf={(id) => (id ? rowById.get(id)?.guest_name ?? '—' : '—')}
         batsOf={(row) => row.guest_bats}
         lineupHref={`/scores/${gameId}/lineup`}
+        infoHref={`/scores/${gameId}/edit`}
         statusSlot={<SyncStatus state={store.syncState} pending={store.pending} />}
-        onRecord={async (_pa, _events, allPas, allEvents) => {
-          store.commit({ pas: allPas, events: allEvents })
-          return null
-        }}
-        onUndo={async (_op, allPas, allEvents) => {
-          store.commit({ pas: allPas, events: allEvents })
-          return null
-        }}
+        isGuest
       />
     </>
   )

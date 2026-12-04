@@ -35,7 +35,7 @@ export default function TeamGameManager({ game: initialGame, teamName, defaultIn
     if (error || !data) return '保存できませんでした。通信状態を確認して、もう一度お試しください。'
     setGame(data as Game)
     // 打席入力の端末の記録が、この保存をほかの端末の保存と取り違えないように
-    rebaseDraft(game.id, (data as Game).updated_at)
+    rebaseDraft(game.id, (data as Game).updated_at, { scheduledInnings: (data as Game).scheduled_innings })
     setEditing(false)
     setNotice('試合情報を保存しました。')
     router.refresh()

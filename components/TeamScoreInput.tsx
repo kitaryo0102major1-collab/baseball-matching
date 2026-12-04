@@ -1,6 +1,6 @@
 'use client'
 
-import { useGameRecords } from '@/lib/gameRecords'
+import { recordsFromServer, useGameRecords, type PitchingSummaryRow } from '@/lib/gameRecords'
 import type { LineupRow } from '@/lib/lineup'
 import { sendTeamRecords } from '@/lib/recordSenders'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
@@ -15,13 +15,14 @@ interface Props {
   players: Player[]
   pas: PlateAppearance[]
   events: RunnerEvent[]
+  summaries: PitchingSummaryRow[]
 }
 
 // チームの試合の打席入力。記録は端末に保存し、裏でまとめて送る（lib/gameRecords.ts）
-export default function TeamScoreInput({ game, teamName, rows, players, pas, events }: Props) {
+export default function TeamScoreInput({ game, teamName, rows, players, pas, events, summaries }: Props) {
   const store = useGameRecords({
     gameId: game.id,
-    server: { lineups: rows, pas, events, opponentLineup: game.opponent_lineup ?? [] },
+    server: recordsFromServer(game, rows, pas, events, summaries),
     serverUpdatedAt: game.updated_at,
     send: (records, expected) => sendTeamRecords(game.id, records, expected),
   })
@@ -48,21 +49,14 @@ export default function TeamScoreInput({ game, teamName, rows, players, pas, eve
         game={game}
         ourName={teamName}
         opponentName={game.opponent_name}
-        rows={store.records.lineups}
-        initialPas={store.records.pas}
-        initialEvents={store.records.events}
+        records={store.records}
+        commit={store.commit}
         nameOf={nameOf}
         batsOf={(row) => (row.player_id ? playerById.get(row.player_id)?.bats ?? null : null)}
         lineupHref={`/mypage/games/${game.id}/lineup`}
+        infoHref={`/mypage/games/${game.id}`}
         statusSlot={<SyncStatus state={store.syncState} pending={store.pending} />}
-        onRecord={async (_pa, _events, allPas, allEvents) => {
-          store.commit({ pas: allPas, events: allEvents })
-          return null
-        }}
-        onUndo={async (_op, allPas, allEvents) => {
-          store.commit({ pas: allPas, events: allEvents })
-          return null
-        }}
+        isGuest={false}
       />
     </>
   )

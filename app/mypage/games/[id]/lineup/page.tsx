@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { requireMyTeams } from '@/lib/myTeam'
 import { toLineupRow } from '@/lib/lineup'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
+import type { PitchingSummaryRow } from '@/lib/gameRecords'
 import type { Game, Player } from '@/lib/types'
 import TeamLineup from '@/components/TeamLineup'
 import OfflineSupport from '@/components/OfflineSupport'
@@ -31,12 +32,13 @@ export default async function TeamLineupPage({ params }: Props) {
   if (game.team_id !== team.id) redirect('/mypage/games')
 
   // 打席・走者の動きも読む（打席入力と同じ記録を端末に保存して、まとめて送るため）
-  const [{ data: lineups }, { data: players }, { data: pas }, { data: events }] = await Promise.all([
+  const [{ data: lineups }, { data: players }, { data: pas }, { data: events }, { data: summaries }] = await Promise.all([
     supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),
     // 退団した選手も、過去に出場していれば名前を出すので全員取る
     supabase.from('players').select('*').eq('team_id', team.id),
     supabase.from('plate_appearances').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
     supabase.from('runner_events').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
+    supabase.from('pitching_summaries').select('*').eq('game_id', game.id).order('order_no', { ascending: true }),
   ])
 
   return (
@@ -58,6 +60,7 @@ export default async function TeamLineupPage({ params }: Props) {
         players={(players ?? []) as Player[]}
         pas={(pas ?? []) as PlateAppearance[]}
         events={(events ?? []) as RunnerEvent[]}
+        summaries={(summaries ?? []) as PitchingSummaryRow[]}
       />
       <OfflineSupport />
     </div>

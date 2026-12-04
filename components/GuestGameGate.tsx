@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { readDraft, useGameRecords } from '@/lib/gameRecords'
+import { readDraft, recordsFromServer, useGameRecords, type PitchingSummaryRow } from '@/lib/gameRecords'
 import { getGuestToken } from '@/lib/guestGames'
 import { toLineupRow } from '@/lib/lineup'
 import { sendGuestRecords } from '@/lib/recordSenders'
@@ -39,11 +39,18 @@ export default function GuestGameGate({
     setOffline({
       token,
       data: {
-        game: meta.game,
+        // 試合の項目のうち、入力で変わるものは端末の記録の方を使う
+        game: {
+          ...meta.game,
+          opponent_lineup: draft.records.opponentLineup ?? meta.game.opponent_lineup,
+          opponent_innings: (draft.records.opponentInnings ?? meta.game.opponent_innings) as number[],
+          scheduled_innings: draft.records.scheduledInnings ?? meta.game.scheduled_innings,
+          end_reason: draft.records.endReason ?? meta.game.end_reason,
+        },
         lineups: draft.records.lineups as unknown as Record<string, unknown>[],
         plate_appearances: draft.records.pas as unknown as Record<string, unknown>[],
         runner_events: draft.records.events as unknown as Record<string, unknown>[],
-        pitching_summaries: meta.pitching_summaries ?? [],
+        pitching_summaries: (draft.records.pitchingSummaries ?? meta.pitching_summaries ?? []) as unknown as Record<string, unknown>[],
         pitching_decisions: meta.pitching_decisions ?? [],
       },
     })
@@ -82,17 +89,17 @@ export function useGuestRecords(gameId: string, token: string, data: ScoreGame) 
   }
   return useGameRecords({
     gameId,
-    server: {
-      lineups: data.lineups.map(toLineupRow),
-      pas: data.plate_appearances as unknown as PlateAppearance[],
-      events: data.runner_events as unknown as RunnerEvent[],
-      opponentLineup: data.game.opponent_lineup ?? [],
-    },
+    server: recordsFromServer(
+      data.game,
+      data.lineups.map(toLineupRow),
+      data.plate_appearances as unknown as PlateAppearance[],
+      data.runner_events as unknown as RunnerEvent[],
+      data.pitching_summaries as unknown as PitchingSummaryRow[]
+    ),
     serverUpdatedAt: data.game.updated_at,
     meta,
     send: (records, expected) =>
       sendGuestRecords(gameId, token, records, expected, {
-        pitching_summaries: data.pitching_summaries,
         pitching_decisions: data.pitching_decisions,
       }),
   })

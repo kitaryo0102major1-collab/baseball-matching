@@ -3,11 +3,27 @@ import type { LineupRow } from '../lineup'
 import type { Base, Bases, Move, PlateAppearance, Runner, RunnerEvent } from './types'
 import { EMPTY_BASES } from './types'
 
+export type EndReason = '通常' | '時間切れ' | 'コールド' | '没収'
+
 export interface ScoringGame {
   batting_first: boolean
   lineup_size: number
   defense_mode: 'summary' | 'detailed'
+  // 相手の回ごとの得点（守備を「投手ごとの合計」で記録する試合）。入っている回は終わり
   opponent_innings: (number | null)[]
+  // 予定イニング（延長すると増やす）
+  scheduled_innings: number
+  // 時間切れ・コールド・没収で終えた試合
+  end_reason?: EndReason
+  // 相手の打順の人数（名前を入れた数。最低9）
+  opponent_lineup_size?: number
+}
+
+export interface GameOver {
+  // regulation: 予定の回が終わった、walkoff: 最終回以降の裏で後攻が勝ち越した、
+  // not_needed: 後攻がリードしていて最終回の裏が不要、manual: 時間切れ・コールドなど
+  reason: 'regulation' | 'walkoff' | 'not_needed' | 'manual'
+  tied: boolean
 }
 
 export interface GameState {
@@ -19,17 +35,25 @@ export interface GameState {
   outs: number
   bases: Bases
   score: { our: number; opponent: number }
-  // 守備の回で、まだ守備の入力がない（守備の入力は次のタスク）
+  // 守備の回で、相手の得点を回ごとにまとめて入れる（守備の記録方式が「投手ごとの合計」）
   defensePending: boolean
+  // 試合が終わっていれば、その理由
+  over: GameOver | null
   // 次の打席・走者の動きの通し番号
   nextSeq: number
   nextEventSeq: number
   // 攻撃中の次の打者
   battingSlot: number | null
   batter: LineupRow | null
+  // 守備（相手も1打席ずつ）の次の相手の打順と、自チームの今の投手
+  opponentSlot: number | null
+  pitcher: LineupRow | null
 }
 
 const BASES: Base[] = ['1', '2', '3']
+const MANUAL_END: EndReason[] = ['時間切れ', 'コールド', '没収']
+// 試合が延々と続かないように、数える回の上限（DB の check 制約と同じ）
+const MAX_INNINGS = 30
 
 function eventsOfHalf(events: RunnerEvent[], inning: number, isOffense: boolean) {
   return events.filter((e) => e.inning === inning && e.is_offense === isOffense).sort((a, b) => a.seq - b.seq)
@@ -47,8 +71,23 @@ export function applyMoves(bases: Bases, moves: (Move & { runner: Runner })[]): 
   return next
 }
 
-function runnerOf(e: RunnerEvent): Runner {
+export function runnerOf(e: RunnerEvent): Runner {
   return { lineupId: e.runner_lineup_id, opponentSlot: e.opponent_slot }
+}
+
+// その回の走者の動きを、1つのプレーずつに分ける（同じ打席の行、または同じ seq の打席の間の行）
+export function groupPlays(list: RunnerEvent[]): RunnerEvent[][] {
+  const groups: RunnerEvent[][] = []
+  let i = 0
+  while (i < list.length) {
+    const paId = list[i].plate_appearance_id
+    const seq = list[i].seq
+    let j = i + 1
+    while (j < list.length && (paId ? list[j].plate_appearance_id === paId : !list[j].plate_appearance_id && list[j].seq === seq)) j++
+    groups.push(list.slice(i, j))
+    i = j
+  }
+  return groups
 }
 
 // その回の塁上。3アウトになっていれば空
@@ -56,22 +95,11 @@ export function halfBases(events: RunnerEvent[], inning: number, isOffense: bool
   const list = eventsOfHalf(events, inning, isOffense)
   if (list.filter((e) => e.to_base === 'OUT').length >= 3) return { ...EMPTY_BASES }
   let bases: Bases = { ...EMPTY_BASES }
-  let i = 0
-  while (i < list.length) {
-    // 同じ打席の動き、または同じ seq の打席の間の動き（続いている行）を1つのプレーとして扱う
-    const paId = list[i].plate_appearance_id
-    const seq = list[i].seq
-    let j = i + 1
-    while (
-      j < list.length &&
-      (paId ? list[j].plate_appearance_id === paId : !list[j].plate_appearance_id && list[j].seq === seq)
-    )
-      j++
+  for (const play of groupPlays(list)) {
     bases = applyMoves(
       bases,
-      list.slice(i, j).map((e) => ({ from: e.from_base, to: e.to_base, reason: e.reason, runner: runnerOf(e) }))
+      play.map((e) => ({ from: e.from_base, to: e.to_base, reason: e.reason, runner: runnerOf(e) }))
     )
-    i = j
   }
   return bases
 }
@@ -91,6 +119,20 @@ export function batterAt(rows: LineupRow[], slot: number, seq: number): LineupRo
   if (pinch.length) return pinch[pinch.length - 1]
   const regular = inSlot.filter((r) => r.entry_type !== '臨時代打' && r.entry_type !== '臨時代走' && (r.entered_at ?? 0) <= seq)
   return regular[regular.length - 1] ?? null
+}
+
+// seq 番目の打席のときに、その守備位置にいる自チームの選手（打順の外の投手を含む）
+export function fielderAt(rows: LineupRow[], position: string, seq: number): LineupRow | null {
+  const slots = [...new Set(rows.map((r) => r.batting_slot))]
+  let found: LineupRow | null = null
+  for (const slot of slots) {
+    const current = rows
+      .filter((r) => r.batting_slot === slot && r.entry_type !== '臨時代打' && r.entry_type !== '臨時代走' && (r.entered_at ?? 0) <= seq)
+      .sort(rowOrder)
+      .pop()
+    if (current?.position === position && (!found || rowOrder(found, current) < 0)) found = current
+  }
+  return found
 }
 
 // 塁上の走者に代走・臨時代走が出ていれば、その人に置き換える。
@@ -135,6 +177,15 @@ export function nextBattingSlot(game: Pick<ScoringGame, 'lineup_size'>, rows: Li
   return (slot % slotCount(game, rows)) + 1
 }
 
+// 相手の次の打順（相手の打順の人数は、名前を入れた数と記録した打順の大きい方。最低9）
+export function nextOpponentSlot(game: Pick<ScoringGame, 'opponent_lineup_size'>, pas: PlateAppearance[]) {
+  const defense = pas.filter((p) => !p.is_offense).sort((a, b) => a.seq - b.seq)
+  const last = defense[defense.length - 1]
+  if (!last?.opponent_batting_slot) return 1
+  const size = Math.max(9, game.opponent_lineup_size ?? 0, ...defense.map((p) => p.opponent_batting_slot ?? 0))
+  return (last.opponent_batting_slot % size) + 1
+}
+
 export function computeScore(game: Pick<ScoringGame, 'defense_mode' | 'opponent_innings'>, events: RunnerEvent[]) {
   const our = events.filter((e) => e.is_offense && e.to_base === 'H').length
   const opponent =
@@ -148,64 +199,91 @@ export function isTop(game: Pick<ScoringGame, 'batting_first'>, isOffense: boole
   return isOffense === game.batting_first
 }
 
-// 守備の回が終わっているか（守備の入力は次のタスク。今は「進む」を押した回も終わったことにする）
-function defenseDone(game: ScoringGame, events: RunnerEvent[], inning: number, skipped: Set<number>) {
-  if (skipped.has(inning)) return true
-  if (halfOuts(events, inning, false) >= 3) return true
-  return game.defense_mode === 'summary' && game.opponent_innings[inning - 1] != null
+// その回が終わっているか。攻撃と「相手も1打席ずつ」の守備は3アウト、「投手ごとの合計」の守備は相手の得点を入れたら
+export function halfDone(game: ScoringGame, events: RunnerEvent[], inning: number, isOffense: boolean) {
+  if (!isOffense && game.defense_mode === 'summary') return game.opponent_innings[inning - 1] != null
+  return halfOuts(events, inning, isOffense) >= 3
+}
+
+function halfHasRecords(pas: PlateAppearance[], events: RunnerEvent[], inning: number, isOffense: boolean) {
+  return pas.some((p) => p.inning === inning && p.is_offense === isOffense) || events.some((e) => e.inning === inning && e.is_offense === isOffense)
+}
+
+// 試合が終わったか。今の回（inning, top）と得点から決める
+export function gameOver(
+  game: ScoringGame,
+  inning: number,
+  top: boolean,
+  score: { our: number; opponent: number },
+  currentHalfStarted: boolean
+): GameOver | null {
+  const [topScore, bottomScore] = game.batting_first ? [score.our, score.opponent] : [score.opponent, score.our]
+  const tied = topScore === bottomScore
+  if (game.end_reason && MANUAL_END.includes(game.end_reason)) return { reason: 'manual', tied }
+  // 予定の回の裏まで終わった（同点なら「延長する」で予定イニングを増やして続ける）
+  if (top && inning - 1 >= game.scheduled_innings) return { reason: 'regulation', tied }
+  // 最終回以降の裏: 後攻がリードしていれば、始まる前なら裏は不要、途中ならサヨナラ
+  if (!top && inning >= game.scheduled_innings && bottomScore > topScore) {
+    return { reason: currentHalfStarted ? 'walkoff' : 'not_needed', tied: false }
+  }
+  return null
 }
 
 export function computeGameState(
   game: ScoringGame,
   rows: LineupRow[],
   pas: PlateAppearance[],
-  events: RunnerEvent[],
-  skippedDefense: Set<number> = new Set()
+  events: RunnerEvent[]
 ): GameState {
   const nextSeq = pas.reduce((m, p) => Math.max(m, p.seq), 0) + 1
   const nextEventSeq = events.reduce((m, e) => Math.max(m, e.seq), 0) + 1
   const score = computeScore(game, events)
-  const lastOff = pas.filter((p) => p.is_offense).reduce((m, p) => Math.max(m, p.inning), 0)
 
-  const offenseState = (inning: number): GameState => {
+  // 1回表から順に、終わっていない最初の回を探す
+  let inning = 1
+  let top = true
+  for (let k = 0; k < MAX_INNINGS * 2; k++) {
+    inning = Math.floor(k / 2) + 1
+    top = k % 2 === 0
+    const isOffense = top === game.batting_first
+    if (!halfDone(game, events, inning, isOffense)) break
+  }
+  const isOffense = top === game.batting_first
+  const started = halfHasRecords(pas, events, inning, isOffense)
+  const over = gameOver(game, inning, top, score, started)
+
+  const base = {
+    inning,
+    isOffense,
+    top,
+    outs: over && !started ? 0 : halfOuts(events, inning, isOffense),
+    score,
+    over,
+    nextSeq,
+    nextEventSeq,
+  }
+
+  if (isOffense) {
     const slot = nextBattingSlot(game, rows, pas)
     return {
-      inning,
-      isOffense: true,
-      top: isTop(game, true),
-      outs: halfOuts(events, inning, true),
+      ...base,
       bases: substituteRunners(halfBases(events, inning, true), rows, pas, nextSeq),
-      score,
       defensePending: false,
-      nextSeq,
-      nextEventSeq,
       battingSlot: slot,
       batter: batterAt(rows, slot, nextSeq),
+      opponentSlot: null,
+      pitcher: fielderAt(rows, '1', nextSeq),
     }
   }
-
-  // 攻撃の途中
-  if (lastOff > 0 && halfOuts(events, lastOff, true) < 3) return offenseState(lastOff)
-
-  // 次の攻撃の前に守備の回がある: 先攻なら同じ回の裏、後攻なら次の回の表
-  const nextOff = lastOff + 1
-  const defenseInning = game.batting_first ? lastOff : nextOff
-  if (defenseInning > 0 && !defenseDone(game, events, defenseInning, skippedDefense)) {
-    return {
-      inning: defenseInning,
-      isOffense: false,
-      top: isTop(game, false),
-      outs: halfOuts(events, defenseInning, false),
-      bases: halfBases(events, defenseInning, false),
-      score,
-      defensePending: true,
-      nextSeq,
-      nextEventSeq,
-      battingSlot: null,
-      batter: null,
-    }
+  return {
+    ...base,
+    bases: halfBases(events, inning, false),
+    defensePending: game.defense_mode === 'summary',
+    battingSlot: null,
+    batter: null,
+    opponentSlot: game.defense_mode === 'detailed' ? nextOpponentSlot(game, pas) : null,
+    pitcher: fielderAt(rows, '1', nextSeq),
   }
-  return offenseState(nextOff)
 }
 
 export { BASES }

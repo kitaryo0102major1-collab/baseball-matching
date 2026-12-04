@@ -1,35 +1,37 @@
-// 入力した1打席を、保存する行（plate_appearances 1行と runner_events）にする
+// 入力した1打席を、保存する行（plate_appearances 1行と runner_events）にする。攻撃・守備（相手も1打席ずつ）共通
 import type { Throws } from '../types'
 import type { GameState } from './state'
 import { basesMask } from './state'
 import type { Move, PaResult, PlateAppearance, RunnerEvent } from './types'
 
-export interface OffenseInput {
+export interface PlateInput {
   result: PaResult
   moves: Move[]
   rbi: number
   fielders: string | null
   direction: { pos: number; x: number; y: number } | null
+  // 攻撃のときだけ（守備のときは null）
   oppPitcherThrows: Throws | null
 }
 
 const MOVE_ORDER: Record<string, number> = { '3': 0, '2': 1, '1': 2, B: 3 }
 
-export function buildOffenseRecord(
+export function buildPlateRecord(
   state: GameState,
-  input: OffenseInput,
+  input: PlateInput,
   newId: () => string
 ): { pa: PlateAppearance; events: RunnerEvent[] } {
-  if (!state.isOffense || !state.batter) throw new Error('not_offense')
+  const offense = state.isOffense
+  if (offense ? !state.batter : !state.opponentSlot || !state.pitcher) throw new Error('no_batter_or_pitcher')
   const pa: PlateAppearance = {
     id: newId(),
     seq: state.nextSeq,
     inning: state.inning,
-    is_offense: true,
-    batter_lineup_id: state.batter.id,
-    opponent_batting_slot: null,
-    pitcher_lineup_id: null,
-    opp_pitcher_throws: input.oppPitcherThrows,
+    is_offense: offense,
+    batter_lineup_id: offense ? state.batter!.id : null,
+    opponent_batting_slot: offense ? null : state.opponentSlot,
+    pitcher_lineup_id: offense ? null : state.pitcher!.id,
+    opp_pitcher_throws: offense ? input.oppPitcherThrows : null,
     result: input.result,
     fielders: input.fielders,
     direction_pos: input.direction?.pos ?? null,
@@ -46,13 +48,17 @@ export function buildOffenseRecord(
     plate_appearance_id: pa.id,
     seq: state.nextEventSeq + i,
     inning: state.inning,
-    is_offense: true,
-    runner_lineup_id: m.from === 'B' ? state.batter!.id : state.bases[m.from]?.lineupId ?? null,
-    opponent_slot: null,
+    is_offense: offense,
+    runner_lineup_id: offense ? (m.from === 'B' ? state.batter!.id : state.bases[m.from]?.lineupId ?? null) : null,
+    opponent_slot: offense ? null : m.from === 'B' ? state.opponentSlot : state.bases[m.from]?.opponentSlot ?? null,
     from_base: m.from,
     to_base: m.to,
     reason: m.reason,
-    earned: null,
+    // 自責点かどうかは守備の回の得点だけ（DB の check 制約も同じ）
+    earned: !offense && m.to === 'H' ? m.earned !== false : null,
   }))
   return { pa, events }
 }
+
+// 攻撃の打席でも同じ関数を使う（テストなどで使っている名前）
+export const buildOffenseRecord = buildPlateRecord

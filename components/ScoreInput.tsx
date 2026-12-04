@@ -2,40 +2,45 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
+import type { GameRecords } from '@/lib/gameRecords'
 import type { LineupRow } from '@/lib/lineup'
-import { NO_DIRECTION_RESULTS, OUT_RESULTS, predictPlay, rbiFor } from '@/lib/scoring/predict'
 import {
   BETWEEN_KINDS,
   buildBetweenRecord,
   defaultTargets,
-  lastOperation,
+  lastOperationWithInnings,
   predictBetween,
+  withoutInning,
   withoutOperation,
   type BetweenKind,
-  type LastOperation,
 } from '@/lib/scoring/between'
-import { buildOffenseRecord } from '@/lib/scoring/record'
-import { BASES, computeGameState } from '@/lib/scoring/state'
-import type { Base, Bases, FromBase, Move, PaResult, PlateAppearance, RunnerEvent, ToBase } from '@/lib/scoring/types'
+import { withEarned } from '@/lib/scoring/earned'
+import { NO_DIRECTION_RESULTS, OUT_RESULTS, predictPlay, rbiFor } from '@/lib/scoring/predict'
+import { buildPlateRecord } from '@/lib/scoring/record'
+import { BASES, computeGameState, fielderAt, type GameState, type ScoringGame } from '@/lib/scoring/state'
+import type { Base, Bases, FromBase, Move, PaResult, Runner, ToBase } from '@/lib/scoring/types'
 import type { Bats, Game, Throws } from '@/lib/types'
 import ConfirmDialog from './ConfirmDialog'
+import GameOverPanel from './GameOverPanel'
+import PitchingSheet from './PitchingSheet'
+import SheetFrame from './SheetFrame'
 
 interface Props {
-  game: Pick<Game, 'batting_first' | 'lineup_size' | 'defense_mode' | 'opponent_innings'>
+  game: Pick<Game, 'batting_first' | 'lineup_size' | 'defense_mode'>
   ourName: string
   opponentName: string
-  rows: LineupRow[]
-  initialPas: PlateAppearance[]
-  initialEvents: RunnerEvent[]
+  // 試合の記録（端末に保存し、裏で送る。lib/gameRecords.ts）
+  records: GameRecords
+  commit: (next: Partial<GameRecords>) => void
   nameOf: (lineupId: string | null) => string
   batsOf: (row: LineupRow) => Bats | null
   lineupHref: string
+  // 試合が終わったあとの行き先（スコアページができるまでは試合情報の画面）
+  infoHref: string
   // 保存状態の表示（上部のスコアの下に出す）
   statusSlot?: React.ReactNode
-  // 失敗したらエラーメッセージを返す。pa は打席の間のプレーでは null。all〜 は保存後の全体（ゲストは丸ごと送る）
-  onRecord: (pa: PlateAppearance | null, events: RunnerEvent[], allPas: PlateAppearance[], allEvents: RunnerEvent[]) => Promise<string | null>
-  // 直前の操作（打席、または打席の間のプレー）の取り消し
-  onUndo: (op: LastOperation, allPas: PlateAppearance[], allEvents: RunnerEvent[]) => Promise<string | null>
+  // ゲストの試合（試合終了の画面でチーム登録を案内する）
+  isGuest: boolean
 }
 
 // 結果ボタン。子の選択肢があるものは、最初の値を初期値にする（2タップで記録できるように）
@@ -108,27 +113,49 @@ function Diamond({ bases }: { bases: Bases }) {
   )
 }
 
+// 自責点の切り替え（守備の回の得点だけ）
+function EarnedToggle({ earned, onChange }: { earned: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex gap-1.5 mt-1.5" role="group" aria-label="自責点か">
+      {[true, false].map((v) => (
+        <button key={String(v)} type="button" aria-pressed={earned === v} onClick={() => onChange(v)} className={`${choiceClass(earned === v)} flex-1 text-xs min-h-9`}>
+          {v ? '自責' : '自責なし'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export default function ScoreInput({
   game,
   ourName,
   opponentName,
-  rows,
-  initialPas,
-  initialEvents,
+  records,
+  commit,
   nameOf,
   batsOf,
   lineupHref,
-  onRecord,
-  onUndo,
+  infoHref,
   statusSlot,
+  isGuest,
 }: Props) {
-  const [pas, setPas] = useState(initialPas)
-  const [events, setEvents] = useState(initialEvents)
-  // 守備の入力ができるまで、「進む」を押した守備の回
-  const [skipped, setSkipped] = useState<Set<number>>(new Set())
+  const { lineups: rows, pas, events } = records
+  const scoringGame: ScoringGame = useMemo(
+    () => ({
+      batting_first: game.batting_first,
+      lineup_size: game.lineup_size,
+      defense_mode: game.defense_mode,
+      opponent_innings: records.opponentInnings,
+      scheduled_innings: records.scheduledInnings,
+      end_reason: records.endReason,
+      opponent_lineup_size: records.opponentLineup.length,
+    }),
+    [game, records.opponentInnings, records.scheduledInnings, records.endReason, records.opponentLineup.length]
+  )
+  const state = useMemo(() => computeGameState(scoringGame, rows, pas, events), [scoringGame, rows, pas, events])
+
   const lastOffense = [...pas].filter((p) => p.is_offense).sort((a, b) => b.seq - a.seq)[0]
   const [oppThrows, setOppThrows] = useState<Throws>(lastOffense?.opp_pitcher_throws ?? 'R')
-
   const [buttonIndex, setButtonIndex] = useState<number | null>(null)
   const [result, setResult] = useState<PaResult | null>(null)
   const [direction, setDirection] = useState<{ pos: number; x: number; y: number } | null>(null)
@@ -136,13 +163,14 @@ export default function ScoreInput({
   const [moves, setMoves] = useState<Move[]>([])
   const [rbi, setRbi] = useState(0)
   const [rbiTouched, setRbiTouched] = useState(false)
-  // 予想を出したときの打席（画面が次の打者へ進んでいたら、記録の前に予想し直す）
+  // 予想を出したときの記録の位置（画面が先へ進んでいたら、記録の前に予想し直す）
   const [predictedSeq, setPredictedSeq] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [undoOpen, setUndoOpen] = useState(false)
-  const [undoError, setUndoError] = useState<string | null>(null)
   const [playOpen, setPlayOpen] = useState(false)
+  const [pitchingOpen, setPitchingOpen] = useState(false)
+  const [endOpen, setEndOpen] = useState(false)
+  const [oppRuns, setOppRuns] = useState(0)
   // 3アウトで攻守交代したときの短い表示（「1回表 終了」）
   const [inningEnd, setInningEnd] = useState<string | null>(null)
 
@@ -152,11 +180,18 @@ export default function ScoreInput({
     return () => clearTimeout(t)
   }, [inningEnd])
 
-  const state = useMemo(() => computeGameState(game, rows, pas, events, skipped), [game, rows, pas, events, skipped])
   const top = state.top
   const half = `${state.inning}回${top ? '表' : '裏'}`
   const [topName, bottomName] = game.batting_first ? [ourName, opponentName] : [opponentName, ourName]
   const [topScore, bottomScore] = game.batting_first ? [state.score.our, state.score.opponent] : [state.score.opponent, state.score.our]
+  const detailedDefense = !state.isOffense && game.defense_mode === 'detailed'
+
+  const opponentLabel = (slot: number | null) => {
+    if (!slot) return '相手'
+    const name = records.opponentLineup[slot - 1]?.trim()
+    return name ? `${name}（${slot}番）` : `相手の${slot}番`
+  }
+  const runnerName = (r: Runner | null | undefined) => (!r ? '' : r.lineupId ? nameOf(r.lineupId) : opponentLabel(r.opponentSlot))
 
   function reset() {
     setButtonIndex(null)
@@ -169,8 +204,32 @@ export default function ScoreInput({
     setError(null)
   }
 
+  // 記録を保存して画面を進める。攻守が替わったら「◯回表 終了」を出す
+  function save(next: Partial<GameRecords>) {
+    const after = computeGameState(
+      {
+        ...scoringGame,
+        opponent_innings: next.opponentInnings ?? scoringGame.opponent_innings,
+        scheduled_innings: next.scheduledInnings ?? scoringGame.scheduled_innings,
+        end_reason: next.endReason ?? scoringGame.end_reason,
+      },
+      next.lineups ?? rows,
+      next.pas ?? pas,
+      next.events ?? events
+    )
+    if (!after.over && (after.inning !== state.inning || after.isOffense !== state.isOffense)) setInningEnd(`${half} 終了`)
+    commit(next)
+    reset()
+  }
+
+  // 守備の回は、得点に自責点の予想を付ける
+  function predictFor(r: PaResult, s: GameState) {
+    const p = predictPlay(r, s.bases, s.outs)
+    return { ...p, moves: s.isOffense ? p.moves : withEarned(p.moves, s.bases, s.opponentSlot, events, s.inning) }
+  }
+
   function chooseResult(r: PaResult) {
-    const p = predictPlay(r, state.bases, state.outs)
+    const p = predictFor(r, state)
     setResult(r)
     setPredictedSeq(state.nextEventSeq)
     setMoves(p.moves)
@@ -186,10 +245,15 @@ export default function ScoreInput({
   function setDest(from: FromBase, to: ToBase | 'stay') {
     if (!result) return
     const reason = moves.find((m) => m.from === from)?.reason ?? moves.find((m) => m.from === 'B')?.reason ?? '打球'
-    const next = moves.filter((m) => m.from !== from)
+    let next = moves.filter((m) => m.from !== from)
     if (to !== 'stay') next.push({ from, to, reason })
+    if (!state.isOffense) next = withEarned(next, state.bases, state.opponentSlot, events, state.inning)
     setMoves(next)
     if (!rbiTouched) setRbi(rbiFor(result, next))
+  }
+
+  function setEarned(from: FromBase, earned: boolean) {
+    setMoves(moves.map((m) => (m.from === from ? { ...m, earned } : m)))
   }
 
   function tapField(e: React.MouseEvent<SVGSVGElement>) {
@@ -213,17 +277,20 @@ export default function ScoreInput({
     return [...dest].some(([, n]) => n > 1)
   }, [moves, state.bases])
 
-  async function record() {
-    if (!result || !state.batter) return
+  function record() {
+    if (!result) return
     // 結果を選んだあとに記録が進んでいた（塁上が変わった）ときは、今の塁上で予想し直す
-    const fresh = predictedSeq !== state.nextEventSeq ? predictPlay(result, state.bases, state.outs) : null
+    const fresh = predictedSeq !== state.nextEventSeq ? predictFor(result, state) : null
     const useMoves = fresh ? fresh.moves : moves
     if (!useMoves.some((m) => m.from === 'B')) {
       setError('打者がどうなったかを選んでください。')
       return
     }
-    setError(null)
-    const rec = buildOffenseRecord(
+    if (detailedDefense && result === '失策出塁' && fielders.length === 0) {
+      setError('失策した守備者を選んでください。')
+      return
+    }
+    const rec = buildPlateRecord(
       state,
       {
         result,
@@ -231,50 +298,46 @@ export default function ScoreInput({
         rbi: fresh ? fresh.rbi : rbi,
         fielders: fielders.length ? fielders.join('-') : null,
         direction: NO_DIRECTION_RESULTS.includes(result) ? null : direction,
-        oppPitcherThrows: oppThrows,
+        oppPitcherThrows: state.isOffense ? oppThrows : null,
       },
       () => crypto.randomUUID()
     )
-    const err = await save(rec.pa, rec.events)
-    if (err) setError(err)
+    save({ pas: [...pas, rec.pa], events: [...events, ...rec.events] })
   }
 
-  // 保存して画面の記録を進める。3アウトで攻守交代したら「◯回表 終了」を出す
-  async function save(pa: PlateAppearance | null, newEvents: RunnerEvent[]) {
-    const allPas = pa ? [...pas, pa] : pas
-    const allEvents = [...events, ...newEvents]
-    setBusy(true)
-    const err = await onRecord(pa, newEvents, allPas, allEvents)
-    setBusy(false)
-    if (err) return err
-    const next = computeGameState(game, rows, allPas, allEvents, skipped)
-    if (state.isOffense && (next.inning !== state.inning || next.isOffense !== state.isOffense)) setInningEnd(`${half} 終了`)
-    setPas(allPas)
-    setEvents(allEvents)
-    reset()
+  function recordPlay(playMoves: Move[]) {
+    if (playMoves.length === 0) return '走者の動きを選んでください。'
+    save({ events: [...events, ...buildBetweenRecord(state, playMoves, () => crypto.randomUUID())] })
+    setPlayOpen(false)
     return null
   }
 
-  async function recordPlay(moves: Move[]) {
-    if (moves.length === 0) return '走者の動きを選んでください。'
-    const err = await save(null, buildBetweenRecord(state, moves, () => crypto.randomUUID()))
-    if (!err) setPlayOpen(false)
-    return err
+  // 「投手ごとの合計」の守備の回を終える（相手のこの回の得点を保存）
+  function finishDefenseInning() {
+    const next = [...records.opponentInnings]
+    while (next.length < state.inning - 1) next.push(null)
+    next[state.inning - 1] = oppRuns
+    save({ opponentInnings: next })
+    setOppRuns(0)
   }
 
-  async function undo() {
+  const lastOp = lastOperationWithInnings(game.batting_first, pas, events, records.opponentInnings)
+  const baseLabel = (b: string) => (b === 'H' ? '本塁' : b === 'OUT' ? 'アウト' : b === 'B' ? '打者' : `${b}塁`)
+  // 取り消す操作の1行の説明
+  const lastOpLabel = !lastOp
+    ? ''
+    : lastOp.kind === 'pa'
+      ? `${lastOp.pa.inning}回 ${lastOp.pa.is_offense ? nameOf(lastOp.pa.batter_lineup_id) : opponentLabel(lastOp.pa.opponent_batting_slot)}の打席（${lastOp.pa.result}）`
+      : lastOp.kind === 'play'
+        ? `${lastOp.events[0].inning}回 ${lastOp.events[0].reason}（${lastOp.events
+            .map((e) => `${e.runner_lineup_id ? nameOf(e.runner_lineup_id) : opponentLabel(e.opponent_slot)} ${baseLabel(e.from_base)}→${baseLabel(e.to_base)}`)
+            .join('、')}）`
+        : `${lastOp.inning}回 ${opponentName}の得点（${lastOp.runs}点）`
+
+  function undo() {
     if (!lastOp) return
-    setBusy(true)
-    setUndoError(null)
-    const { pas: allPas, events: allEvents } = withoutOperation(lastOp, pas, events)
-    const err = await onUndo(lastOp, allPas, allEvents)
-    setBusy(false)
-    if (err) {
-      setUndoError(err)
-      return
-    }
-    setPas(allPas)
-    setEvents(allEvents)
+    if (lastOp.kind === 'inning') commit({ opponentInnings: withoutInning(records.opponentInnings, lastOp.inning) })
+    else commit(withoutOperation(lastOp, pas, events))
     setUndoOpen(false)
     reset()
   }
@@ -282,22 +345,23 @@ export default function ScoreInput({
   const batter = state.batter
   const batterBats = batter ? batsOf(batter) : null
   const batterSide = batterBats === 'S' ? (oppThrows === 'R' ? '左打席' : '右打席') : batterBats === 'L' ? '左打' : batterBats === 'R' ? '右打' : null
-  const lastOp = lastOperation(pas, events)
-  // 取り消す操作の1行の説明
-  const baseLabel = (b: string) => (b === 'H' ? '本塁' : b === 'OUT' ? 'アウト' : b === 'B' ? '打者' : `${b}塁`)
-  const lastOpLabel = !lastOp
-    ? ''
-    : lastOp.kind === 'pa'
-      ? `${lastOp.pa.inning}回 ${lastOp.pa.is_offense ? nameOf(lastOp.pa.batter_lineup_id) : '相手'}の打席（${lastOp.pa.result}）`
-      : `${lastOp.events[0].inning}回 ${lastOp.events[0].reason}（${lastOp.events
-          .map((e) => `${nameOf(e.runner_lineup_id)} ${baseLabel(e.from_base)}→${baseLabel(e.to_base)}`)
-          .join('、')}）`
   const hasRunners = BASES.some((b) => state.bases[b])
   const showFielders = result && (OUT_RESULTS.includes(result) || result === '失策出塁' || result === '野選')
+  // 失策を記録する自チームの選手（守備のときだけ。最後に選んだ守備者）
+  const errorFielder =
+    detailedDefense && result === '失策出塁' && fielders.length ? fielderAt(rows, String(fielders[fielders.length - 1]), state.nextSeq) : null
   const participants: { from: FromBase; name: string }[] = [
-    ...(['3', '2', '1'] as Base[]).filter((b) => state.bases[b]).map((b) => ({ from: b as FromBase, name: nameOf(state.bases[b]!.lineupId) })),
-    ...(batter ? [{ from: 'B' as FromBase, name: nameOf(batter.id) }] : []),
+    ...(['3', '2', '1'] as Base[]).filter((b) => state.bases[b]).map((b) => ({ from: b as FromBase, name: runnerName(state.bases[b]) })),
+    ...(state.isOffense
+      ? batter
+        ? [{ from: 'B' as FromBase, name: nameOf(batter.id) }]
+        : []
+      : state.opponentSlot
+        ? [{ from: 'B' as FromBase, name: opponentLabel(state.opponentSlot) }]
+        : []),
   ]
+  // 打席を入力できる状態か
+  const canInput = !state.over && !state.defensePending && (state.isOffense ? !!batter : !!state.pitcher && !!state.opponentSlot)
 
   return (
     <div className="pb-28">
@@ -305,15 +369,15 @@ export default function ScoreInput({
       <div className="sticky top-14 z-30 -mx-4 px-4 py-2 bg-[var(--bg)]/95 backdrop-blur border-b border-[var(--line)]">
         <div className="flex items-center gap-3">
           <div className="shrink-0">
-            <p className="text-base font-black text-[var(--ink)] leading-tight">{half}</p>
-            <p className="text-[11px] text-[var(--ink-mute)]">{state.isOffense ? '攻撃' : '守備'}</p>
+            <p className="text-base font-black text-[var(--ink)] leading-tight">{state.over ? '試合終了' : half}</p>
+            <p className="text-[11px] text-[var(--ink-mute)]">{state.over ? `${records.scheduledInnings}回制` : state.isOffense ? '攻撃' : '守備'}</p>
           </div>
           <div className="flex gap-1 shrink-0" aria-label={`${state.outs}アウト`} role="img">
             {[0, 1, 2].map((i) => (
               <span key={i} className={`w-3 h-3 rounded-full border ${i < state.outs ? 'bg-[#C2410C] border-[#C2410C]' : 'border-[var(--line)]'}`} />
             ))}
           </div>
-          <Diamond bases={state.bases} />
+          <Diamond bases={state.over ? { '1': null, '2': null, '3': null } : state.bases} />
           <div className="flex-1 min-w-0 text-right text-xs leading-tight">
             <p className="truncate">
               <span className="text-[var(--ink-sub)]">{topName}</span> <span className="font-black text-base text-[var(--ink)] tabular-nums">{topScore}</span>
@@ -332,54 +396,118 @@ export default function ScoreInput({
         </p>
       )}
 
-      {state.defensePending ? (
-        <section className="mt-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-4 text-center">
-          <p className="text-base font-bold text-[var(--ink)]">{half}は守備（{opponentName}の攻撃）</p>
-          <p className="text-sm text-[var(--ink-sub)]">守備の入力は準備中です。</p>
-          <button
-            type="button"
-            onClick={() => setSkipped(new Set([...skipped, state.inning]))}
-            className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base"
-          >
-            次の攻撃へ進む
+      {state.over ? (
+        <GameOverPanel
+          over={state.over}
+          ourName={ourName}
+          opponentName={opponentName}
+          score={state.score}
+          scheduledInnings={records.scheduledInnings}
+          infoHref={infoHref}
+          isGuest={isGuest}
+          onExtend={() => commit({ scheduledInnings: records.scheduledInnings + 1 })}
+          onResume={() => commit({ endReason: '通常' })}
+        />
+      ) : state.defensePending ? (
+        // 守備の記録方式「投手ごとの合計」: 相手のこの回の得点だけを入れる
+        <section className="mt-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-4">
+          <div className="text-center">
+            <p className="text-base font-bold text-[var(--ink)]">{half}は守備（{opponentName}の攻撃）</p>
+            <p className="text-sm text-[var(--ink-sub)] mt-1">
+              投手: {state.pitcher ? nameOf(state.pitcher.id) : '未設定'}
+              <Link href={lineupHref} className="ml-2 text-[var(--green)] font-bold underline">
+                投手交代
+              </Link>
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[var(--ink-mute)] text-center mb-2">相手のこの回の得点</p>
+            <div className="flex items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => setOppRuns(Math.max(0, oppRuns - 1))}
+                disabled={oppRuns <= 0}
+                aria-label="得点を減らす"
+                className="w-14 h-14 rounded-2xl border border-[var(--line)] text-2xl font-bold disabled:opacity-30"
+              >
+                −
+              </button>
+              <span className="w-16 text-center text-4xl font-black text-[var(--ink)] tabular-nums" aria-live="polite">
+                {oppRuns}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOppRuns(Math.min(99, oppRuns + 1))}
+                aria-label="得点を増やす"
+                className="w-14 h-14 rounded-2xl border border-[var(--line)] text-2xl font-bold"
+              >
+                ＋
+              </button>
+            </div>
+          </div>
+          <button type="button" onClick={finishDefenseInning} className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base">
+            この回を終える
           </button>
+          <p className="text-xs text-[var(--ink-mute)] text-center">投手ごとの成績は、下の「投手成績」からいつでも入れられます。</p>
         </section>
-      ) : !batter ? (
+      ) : state.isOffense && !batter ? (
         <section className="mt-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-3">
           <p className="text-sm text-[var(--ink-sub)]">{state.battingSlot}番の打者が打順に入っていません。先に打順を入れてください。</p>
           <Link href={lineupHref} className="block text-center bg-[var(--green)] text-white font-bold py-3 rounded-xl text-sm">
             打順と交代を入力する
           </Link>
         </section>
+      ) : !state.isOffense && !state.pitcher ? (
+        <section className="mt-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-3">
+          <p className="text-sm text-[var(--ink-sub)]">
+            {half}は守備です。投手（守備位置「投」）が決まっていません。打順の画面で投手を入れてください。
+          </p>
+          <Link href={lineupHref} className="block text-center bg-[var(--green)] text-white font-bold py-3 rounded-xl text-sm">
+            打順と交代を入力する
+          </Link>
+        </section>
       ) : (
         <div className="mt-4 space-y-4">
-          {/* 今の打者と相手投手 */}
+          {/* 今の打者と投手 */}
           <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-3 flex items-center gap-3">
-            <span className="w-10 h-10 shrink-0 rounded-full bg-[var(--green-bg)] text-[var(--green)] flex items-center justify-center text-sm font-black">
-              {state.battingSlot}
+            <span
+              className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-sm font-black ${
+                state.isOffense ? 'bg-[var(--green-bg)] text-[var(--green)]' : 'bg-[#FDECEC] text-[#A32D2D]'
+              }`}
+            >
+              {state.isOffense ? state.battingSlot : state.opponentSlot}
             </span>
             <div className="flex-1 min-w-0">
-              <p className="text-base font-black text-[var(--ink)] truncate">{nameOf(batter.id)}</p>
+              <p className="text-base font-black text-[var(--ink)] truncate">
+                {state.isOffense ? nameOf(batter!.id) : opponentLabel(state.opponentSlot)}
+              </p>
               <p className="text-xs text-[var(--ink-mute)]">
-                {state.battingSlot}番{batterSide ? `・${batterSide}` : ''}
+                {state.isOffense ? `${state.battingSlot}番${batterSide ? `・${batterSide}` : ''}` : `${opponentName}の打者`}
               </p>
             </div>
-            <div className="shrink-0 text-center">
-              <p className="text-[10px] text-[var(--ink-mute)] mb-0.5">相手投手</p>
-              <div className="flex rounded-lg border border-[var(--line)] overflow-hidden" role="group" aria-label="相手投手の左右">
-                {(['R', 'L'] as Throws[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={oppThrows === t}
-                    onClick={() => setOppThrows(t)}
-                    className={`w-11 min-h-11 text-sm ${oppThrows === t ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'text-[var(--ink-sub)]'}`}
-                  >
-                    {t === 'R' ? '右' : '左'}
-                  </button>
-                ))}
+            {state.isOffense ? (
+              <div className="shrink-0 text-center">
+                <p className="text-[10px] text-[var(--ink-mute)] mb-0.5">相手投手</p>
+                <div className="flex rounded-lg border border-[var(--line)] overflow-hidden" role="group" aria-label="相手投手の左右">
+                  {(['R', 'L'] as Throws[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={oppThrows === t}
+                      onClick={() => setOppThrows(t)}
+                      className={`w-11 min-h-11 text-sm ${oppThrows === t ? 'bg-[var(--ink)] text-[var(--bg)] font-bold' : 'text-[var(--ink-sub)]'}`}
+                    >
+                      {t === 'R' ? '右' : '左'}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="shrink-0 text-right max-w-[40%]">
+                <p className="text-[10px] text-[var(--ink-mute)]">投手</p>
+                <p className="text-sm font-bold text-[var(--ink)] truncate">{nameOf(state.pitcher!.id)}</p>
+              </div>
+            )}
           </section>
 
           <div className="grid grid-cols-2 gap-2">
@@ -395,7 +523,7 @@ export default function ScoreInput({
               href={lineupHref}
               className="min-h-11 flex items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] text-sm font-bold text-[var(--ink)]"
             >
-              交代（代打・代走など）
+              {state.isOffense ? '交代（代打・代走など）' : '交代（投手・守備）'}
             </Link>
           </div>
 
@@ -463,7 +591,8 @@ export default function ScoreInput({
               {showFielders && (
                 <div>
                   <p className="text-xs text-[var(--ink-mute)] mb-1">
-                    処理した守備者（順にタップ）: <span className="font-bold text-[var(--ink)]">{fielders.join('-') || '—'}</span>
+                    {detailedDefense && result === '失策出塁' ? '失策した守備者' : '処理した守備者（順にタップ）'}:{' '}
+                    <span className="font-bold text-[var(--ink)]">{fielders.join('-') || '—'}</span>
                     {fielders.length > 0 && (
                       <button type="button" onClick={() => setFielders([])} className="ml-2 underline">
                         消す
@@ -475,7 +604,11 @@ export default function ScoreInput({
                       <button
                         key={pos}
                         type="button"
-                        onClick={() => fielders.length < 7 && setFielders([...fielders, Number(pos)])}
+                        onClick={() => {
+                          // 失策は守備者1人（選び直せる）、アウトは並びを順に
+                          if (detailedDefense && result === '失策出塁') setFielders([Number(pos)])
+                          else if (fielders.length < 7) setFielders([...fielders, Number(pos)])
+                        }}
                         aria-label={`${pos} ${p.label}`}
                         className="min-h-11 rounded-lg border border-[var(--line)] text-xs text-[var(--ink)]"
                       >
@@ -484,6 +617,11 @@ export default function ScoreInput({
                       </button>
                     ))}
                   </div>
+                  {detailedDefense && result === '失策出塁' && (
+                    <p className="text-xs text-[var(--ink-sub)] mt-1">
+                      {errorFielder ? `失策の記録先: ${nameOf(errorFielder.id)}` : fielders.length ? 'この守備位置の選手が打順にいません' : '守備位置を選ぶと、その時の守備者に記録します'}
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -494,7 +632,8 @@ export default function ScoreInput({
               <p className="text-xs font-bold text-[var(--ink-mute)]">③ 走者の動き（予想。違えば直す）</p>
               <ul className="space-y-2">
                 {participants.map((p) => {
-                  const current = moves.find((m) => m.from === p.from)?.to ?? 'stay'
+                  const move = moves.find((m) => m.from === p.from)
+                  const current = move?.to ?? 'stay'
                   return (
                     <li key={p.from} className="bg-[var(--surface)] border border-[var(--line)] rounded-xl p-2">
                       <p className="text-xs text-[var(--ink-sub)] mb-1.5 truncate">
@@ -507,19 +646,36 @@ export default function ScoreInput({
                           </button>
                         ))}
                       </div>
+                      {!state.isOffense && move?.to === 'H' && <EarnedToggle earned={move.earned !== false} onChange={(v) => setEarned(p.from, v)} />}
                     </li>
                   )
                 })}
               </ul>
               {conflict && <p className="text-xs text-[#9A6B00]">同じ塁に2人の走者がいます。確認してください。</p>}
               <div className="flex items-center justify-between bg-[var(--surface)] border border-[var(--line)] rounded-xl p-2">
-                <span className="text-sm text-[var(--ink)] pl-1">打点</span>
+                <span className="text-sm text-[var(--ink)] pl-1">{state.isOffense ? '打点' : '打点（相手）'}</span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => { setRbi(Math.max(0, rbi - 1)); setRbiTouched(true) }} className="w-11 h-11 rounded-lg border border-[var(--line)] text-lg" aria-label="打点を減らす">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRbi(Math.max(0, rbi - 1))
+                      setRbiTouched(true)
+                    }}
+                    className="w-11 h-11 rounded-lg border border-[var(--line)] text-lg"
+                    aria-label="打点を減らす"
+                  >
                     −
                   </button>
                   <span className="w-6 text-center text-lg font-black tabular-nums">{rbi}</span>
-                  <button type="button" onClick={() => { setRbi(Math.min(4, rbi + 1)); setRbiTouched(true) }} className="w-11 h-11 rounded-lg border border-[var(--line)] text-lg" aria-label="打点を増やす">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRbi(Math.min(4, rbi + 1))
+                      setRbiTouched(true)
+                    }}
+                    className="w-11 h-11 rounded-lg border border-[var(--line)] text-lg"
+                    aria-label="打点を増やす"
+                  >
                     ＋
                   </button>
                 </div>
@@ -529,31 +685,42 @@ export default function ScoreInput({
         </div>
       )}
 
-      {/* 守備の回・打者が未設定のときも取り消せるように、画面の状態によらず出す */}
-      {lastOp && (
+      {/* 画面の状態によらず出す: 投手成績・試合終了・取り消し */}
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => {
-            setUndoError(null)
-            setUndoOpen(true)
-          }}
-          className="mt-4 w-full text-xs text-[var(--ink-mute)] underline min-h-11"
+          onClick={() => setPitchingOpen(true)}
+          className="min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] text-sm font-bold text-[var(--ink)]"
         >
+          投手成績
+        </button>
+        {!state.over && (
+          <button
+            type="button"
+            onClick={() => setEndOpen(true)}
+            className="min-h-11 rounded-xl border border-[var(--line)] bg-[var(--surface)] text-sm font-bold text-[var(--ink)]"
+          >
+            試合終了
+          </button>
+        )}
+      </div>
+      {lastOp && (
+        <button type="button" onClick={() => setUndoOpen(true)} className="mt-2 w-full text-xs text-[var(--ink-mute)] underline min-h-11">
           直前の操作を取り消す
         </button>
       )}
 
-      {!state.defensePending && batter && (
+      {canInput && (
         <div className="fixed bottom-0 inset-x-0 z-40 bg-[var(--surface)]/95 backdrop-blur border-t border-[var(--line)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <div className="max-w-md mx-auto space-y-1">
             {error && <p className="text-xs text-[#A3462B]">{error}</p>}
             <button
               type="button"
               onClick={record}
-              disabled={!result || busy}
+              disabled={!result}
               className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base disabled:opacity-40"
             >
-              {busy ? '記録中...' : '記録して次の打者へ'}
+              記録して次の打者へ
             </button>
           </div>
         </div>
@@ -564,36 +731,83 @@ export default function ScoreInput({
         title="直前の操作を取り消しますか？"
         description={lastOpLabel}
         confirmLabel="取り消す"
-        busy={busy}
-        error={undoError}
         onConfirm={undo}
         onClose={() => setUndoOpen(false)}
       />
 
+      {endOpen && (
+        <EndGameSheet
+          onEnd={(reason) => {
+            setEndOpen(false)
+            commit({ endReason: reason })
+          }}
+          onClose={() => setEndOpen(false)}
+        />
+      )}
+
+      {pitchingOpen && (
+        <PitchingSheet
+          mode={game.defense_mode}
+          records={records}
+          opponentRuns={state.score.opponent}
+          nameOf={nameOf}
+          onSave={(pitchingSummaries) => commit({ pitchingSummaries })}
+          onClose={() => setPitchingOpen(false)}
+        />
+      )}
+
       {playOpen && (
-        <BetweenSheet bases={state.bases} nameOf={nameOf} busy={busy} onSave={recordPlay} onClose={() => setPlayOpen(false)} />
+        <BetweenSheet
+          bases={state.bases}
+          runnerName={runnerName}
+          isDefense={!state.isOffense}
+          withEarnedFlags={(m) => withEarned(m, state.bases, null, events, state.inning)}
+          onSave={recordPlay}
+          onClose={() => setPlayOpen(false)}
+        />
       )}
     </div>
+  )
+}
+
+// 試合を途中で終える（時間切れ・コールド）
+function EndGameSheet({ onEnd, onClose }: { onEnd: (reason: '時間切れ' | 'コールド') => void; onClose: () => void }) {
+  return (
+    <SheetFrame title="試合を終える" onClose={onClose}>
+      <p className="text-sm text-[var(--ink-sub)] leading-relaxed">
+        予定の回の前に試合を終えます。終わり方を選んでください。あとから「試合を再開する」で続きを入力できます。
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {(['時間切れ', 'コールド'] as const).map((r) => (
+          <button key={r} type="button" onClick={() => onEnd(r)} className="min-h-12 rounded-xl border border-[var(--line)] text-base font-bold text-[var(--ink)]">
+            {r}
+          </button>
+        ))}
+      </div>
+    </SheetFrame>
   )
 }
 
 // 打席と打席の間のプレー（盗塁・暴投など）
 function BetweenSheet({
   bases,
-  nameOf,
-  busy,
+  runnerName,
+  isDefense,
+  withEarnedFlags,
   onSave,
   onClose,
 }: {
   bases: Bases
-  nameOf: (lineupId: string | null) => string
-  busy: boolean
-  onSave: (moves: Move[]) => Promise<string | null>
+  runnerName: (r: Runner | null | undefined) => string
+  isDefense: boolean
+  withEarnedFlags: (moves: Move[]) => Move[]
+  onSave: (moves: Move[]) => string | null
   onClose: () => void
 }) {
+  const flag = (m: Move[]) => (isDefense ? withEarnedFlags(m) : m)
   const [kind, setKind] = useState<BetweenKind>('盗塁')
   const [targets, setTargets] = useState<Base[]>(() => defaultTargets('盗塁', bases))
-  const [moves, setMoves] = useState<Move[]>(() => predictBetween('盗塁', bases, defaultTargets('盗塁', bases)))
+  const [moves, setMoves] = useState<Move[]>(() => flag(predictBetween('盗塁', bases, defaultTargets('盗塁', bases))))
   const [error, setError] = useState<string | null>(null)
   const runners = (['3', '2', '1'] as Base[]).filter((b) => bases[b])
 
@@ -601,107 +815,94 @@ function BetweenSheet({
     const t = defaultTargets(k, bases)
     setKind(k)
     setTargets(t)
-    setMoves(predictBetween(k, bases, t))
+    setMoves(flag(predictBetween(k, bases, t)))
     setError(null)
   }
 
   function toggleTarget(b: Base) {
     const t = targets.includes(b) ? targets.filter((x) => x !== b) : [...targets, b]
     setTargets(t)
-    setMoves(predictBetween(kind, bases, t))
+    setMoves(flag(predictBetween(kind, bases, t)))
   }
 
   function setDest(from: Base, to: ToBase | 'stay') {
     const next = moves.filter((m) => m.from !== from)
     if (to !== 'stay') next.push({ from, to, reason: kind })
-    setMoves(next)
+    setMoves(flag(next))
     if (to === 'stay') setTargets(targets.filter((x) => x !== from))
     else if (!targets.includes(from)) setTargets([...targets, from])
   }
 
-  async function submit() {
+  function submit() {
     setError(null)
-    const err = await onSave(moves)
+    const err = onSave(moves)
     if (err) setError(err)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/40" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="走者のプレー"
-        className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-t-2xl sm:rounded-2xl border border-[var(--line)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 bg-[var(--surface)] border-b border-[var(--line)] px-5 py-3 flex items-center justify-between">
-          <p className="font-bold text-[var(--ink)]">走者のプレー</p>
-          <button type="button" onClick={onClose} className="text-sm text-[var(--ink-mute)] min-h-11 px-2">
-            閉じる
-          </button>
+    <SheetFrame title="走者のプレー" onClose={onClose}>
+      <div>
+        <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">何が起きたか</p>
+        <div className="grid grid-cols-4 gap-2">
+          {BETWEEN_KINDS.map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => chooseKind(k)} className={`${choiceClass(kind === k)} text-[13px]`}>
+              {k}
+            </button>
+          ))}
         </div>
-        <div className="px-5 py-4 space-y-5">
-          <div>
-            <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">何が起きたか</p>
-            <div className="grid grid-cols-4 gap-2">
-              {BETWEEN_KINDS.map((k) => (
-                <button key={k} type="button" aria-pressed={kind === k} onClick={() => chooseKind(k)} className={`${choiceClass(kind === k)} text-[13px]`}>
-                  {k}
-                </button>
-              ))}
-            </div>
-            {kind === 'ボーク' && <p className="text-xs text-[var(--ink-mute)] mt-1.5">ボークは全走者が1つ進みます。</p>}
-          </div>
-
-          {kind !== 'ボーク' && (
-            <div>
-              <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">対象の走者</p>
-              <div className="flex flex-wrap gap-2">
-                {runners.map((b) => (
-                  <button key={b} type="button" aria-pressed={targets.includes(b)} onClick={() => toggleTarget(b)} className={`${choiceClass(targets.includes(b))} px-3`}>
-                    {b}塁 {nameOf(bases[b]!.lineupId)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div>
-            <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">走者の動き（予想。違えば直す）</p>
-            <ul className="space-y-2">
-              {runners.map((b) => {
-                const current = moves.find((m) => m.from === b)?.to ?? 'stay'
-                return (
-                  <li key={b} className="bg-[var(--bg)] border border-[var(--line)] rounded-xl p-2">
-                    <p className="text-xs text-[var(--ink-sub)] mb-1.5 truncate">
-                      <span className="font-bold text-[var(--ink)]">{b}塁</span> {nameOf(bases[b]!.lineupId)}
-                    </p>
-                    <div className="flex gap-1.5">
-                      {destOptions(b).map((d) => (
-                        <button key={d} type="button" aria-pressed={current === d} onClick={() => setDest(b, d)} className={`${choiceClass(current === d)} flex-1 text-xs px-1`}>
-                          {DEST_LABELS[d]}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-            <p className="text-xs text-[var(--ink-mute)] mt-1.5">この得点は打点になりません。</p>
-          </div>
-
-          {error && <p className="text-xs text-[#A3462B]">{error}</p>}
-          <button
-            type="button"
-            onClick={submit}
-            disabled={busy || moves.length === 0}
-            className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base disabled:opacity-40"
-          >
-            {busy ? '記録中...' : '記録する'}
-          </button>
-        </div>
+        {kind === 'ボーク' && <p className="text-xs text-[var(--ink-mute)] mt-1.5">ボークは全走者が1つ進みます。</p>}
       </div>
-    </div>
+
+      {kind !== 'ボーク' && (
+        <div>
+          <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">対象の走者</p>
+          <div className="flex flex-wrap gap-2">
+            {runners.map((b) => (
+              <button key={b} type="button" aria-pressed={targets.includes(b)} onClick={() => toggleTarget(b)} className={`${choiceClass(targets.includes(b))} px-3`}>
+                {b}塁 {runnerName(bases[b])}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">走者の動き（予想。違えば直す）</p>
+        <ul className="space-y-2">
+          {runners.map((b) => {
+            const move = moves.find((m) => m.from === b)
+            const current = move?.to ?? 'stay'
+            return (
+              <li key={b} className="bg-[var(--bg)] border border-[var(--line)] rounded-xl p-2">
+                <p className="text-xs text-[var(--ink-sub)] mb-1.5 truncate">
+                  <span className="font-bold text-[var(--ink)]">{b}塁</span> {runnerName(bases[b])}
+                </p>
+                <div className="flex gap-1.5">
+                  {destOptions(b).map((d) => (
+                    <button key={d} type="button" aria-pressed={current === d} onClick={() => setDest(b, d)} className={`${choiceClass(current === d)} flex-1 text-xs px-1`}>
+                      {DEST_LABELS[d]}
+                    </button>
+                  ))}
+                </div>
+                {isDefense && move?.to === 'H' && (
+                  <EarnedToggle earned={move.earned !== false} onChange={(v) => setMoves(moves.map((m) => (m.from === b ? { ...m, earned: v } : m)))} />
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        <p className="text-xs text-[var(--ink-mute)] mt-1.5">この得点は打点になりません。</p>
+      </div>
+
+      {error && <p className="text-xs text-[#A3462B]">{error}</p>}
+      <button
+        type="button"
+        onClick={submit}
+        disabled={moves.length === 0}
+        className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base disabled:opacity-40"
+      >
+        記録する
+      </button>
+    </SheetFrame>
   )
 }

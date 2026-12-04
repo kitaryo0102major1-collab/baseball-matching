@@ -22,7 +22,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
 | `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待 | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new`、`/mypage/games/[id]` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成・試合情報の編集と削除。打順・入力はまだない | `TeamGameCreate`、`TeamGameManager`、`GameInfoForm` |
-| `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力（今は自チームの攻撃だけ。打席の間のプレー（走者のプレー）、直前の操作の取り消し、3アウトでの攻守交代と「◯回表 終了」の表示、打順・交代の画面への移動。守備の回は「準備中」と出して次の攻撃へ進める。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」）） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput` |
+| `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力。攻撃と守備（「投手ごとの合計」は相手の回の得点、「相手も1打席ずつ」は攻撃と同じ流れ）、打席の間のプレー、直前の操作の取り消し、3アウトでの攻守交代、投手成績（シート）、試合終了（予定の回・サヨナラ・最終回の裏不要・時間切れ・コールド）と延長、「お疲れさまでした」画面。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput`、`PitchingSheet`、`GameOverPanel` |
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
 | `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
 | `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token` | `GuestGameCreate`、`GuestGameEditor`、`GuestEditLink` |
@@ -57,13 +57,15 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `seo.ts`: `pageMetadata()`。canonical と OG を毎回まとめて指定する（子の `openGraph` は親を丸ごと置き換えるため）
 - `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
-  - `state.ts`: `computeGameState()` 打席と走者の動きから、今の回・表裏・アウト・塁上・得点・次の打者を出す。同じ打席の走者の動き、または打席の間のプレー（`plate_appearance_id` が null で同じ `seq` の行）はまとめて1つのプレーとして適用する。塁上の走者に代走・臨時代走が出ていれば置き換える（`substituteRunners()`）。打席の途中で3アウトになったら、次の回はその打席を終えていない打者から。守備の回は、3アウト・合計モードの回の得点・画面で「進む」を押した回で終わり扱い
+  - `state.ts`: `computeGameState()` 打席と走者の動きから、今の回・表裏・アウト・塁上・得点・次の打者（守備なら相手の打順と自チームの今の投手）・試合が終わったか（`over`）を出す。1回表から順に、終わっていない最初の回が今の回。攻撃と「相手も1打席ずつ」の守備は3アウト、「投手ごとの合計」の守備は相手の得点（`opponent_innings`）を入れたら終わり。試合終了は `gameOver()`: 予定イニングの裏まで終わった（同点なら延長で予定イニングを増やして続ける）、最終回以降の裏で後攻が勝ち越した（サヨナラ）、最終回の裏の前に後攻がリード（裏は不要）、時間切れ・コールド（`end_reason`）。`fielderAt()` はその打席の時にその守備位置にいる選手（投手・失策の記録先）。同じ打席の走者の動き、または打席の間のプレー（`plate_appearance_id` が null で同じ `seq` の行）はまとめて1つのプレーとして適用する。塁上の走者に代走・臨時代走が出ていれば置き換える（`substituteRunners()`）。打席の途中で3アウトになったら、次の回はその打席を終えていない打者から。守備の回は、3アウト・合計モードの回の得点・画面で「進む」を押した回で終わり扱い
   - `predict.ts`: `predictPlay()` 打席結果ごとの走者の動き・打点の予想、`rbiFor()` 打点のルール（失策・併殺・振り逃げでの得点、暴投・捕逸などでの得点は打点なし、押し出しはあり）。3アウト目が入るプレーでは得点を予想しない。併殺は一塁走者（いなければ先の塁の走者）と打者をアウトにする
-  - `between.ts`: 打席の間のプレー（盗塁・盗塁死・暴投・捕逸・ボーク・牽制死・走塁死・失策）。`defaultTargets()` 対象の走者の初期値、`predictBetween()` 動きの予想（ボークは全員1つ進む、アウト系はアウト、ほかは1つ進む）、`buildBetweenRecord()`。`lastOperation()` / `withoutOperation()` 直前の操作（打席か打席の間のプレー）の取り消し
-  - `record.ts`: `buildOffenseRecord()` 入力した1打席を plate_appearances 1行と runner_events にする（先の塁の走者から順に seq を振る）
+  - `between.ts`: 打席の間のプレー（盗塁・盗塁死・暴投・捕逸・ボーク・牽制死・走塁死・失策）。`defaultTargets()` 対象の走者の初期値、`predictBetween()` 動きの予想（ボークは全員1つ進む、アウト系はアウト、ほかは1つ進む）、`buildBetweenRecord()`。`lastOperation()` / `withoutOperation()` 直前の操作（打席か打席の間のプレー）の取り消し。`lastOperationWithInnings()` は相手の回の得点（投手ごとの合計）も直前の操作に含める
+  - `record.ts`: `buildPlateRecord()`（別名 `buildOffenseRecord`）入力した1打席を plate_appearances 1行と runner_events にする（攻撃・守備共通。先の塁の走者から順に seq を振る）。守備の得点には `earned` を入れる
+  - `earned.ts`: `withEarned()` 守備の得点の自責点の予想。失策・妨害で出塁した打者、打席の間に失策で進んだ走者、捕逸で進んだ走者の得点と、その得点の動きの理由が失策・捕逸・妨害なら「自責なし」。失策出塁の打席で押し出されて進んだ走者は含めない
+  - `pitching.ts`: `computePitchingLines()` 「相手も1打席ずつ」の試合の投手成績を打席の記録から計算（アウトはその時の投手、失点は走者を塁に出した投手）。`inningsLabel()`「5 1/3」、`pitchersInOrder()` 投手として出た人（登板順）
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
-- `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進める
-- `recordSenders.ts`: 記録をまとめて送る。チームは `sendTeamRecords()`（端末にない行を delete、ある行を upsert、最後に games を更新して updated_at を進める）、ゲストは `sendGuestRecords()`（save_guest_game）
+- `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順・相手の回の得点・予定イニング・終わり方・投手ごとの合計）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進め、予定イニングも合わせる。`recordsFromServer()` はサーバーから読んだ行から記録の形を作る
+- `recordSenders.ts`: 記録をまとめて送る。チームは `sendTeamRecords()`（端末にない行を delete、ある行を upsert（pitching_summaries を含む）、最後に games の opponent_lineup・opponent_innings・scheduled_innings・end_reason を更新して updated_at を進める）、ゲストは `sendGuestRecords()`（save_guest_game）
 - `useGuestGame.ts`: ゲストの試合をトークンを確かめてから読むフック、`saveScoreGame()`（変えた項目だけ渡し、ほかの子の行は読んだものを送り返す）
 - `guestGames.ts`: ゲストの試合の編集用トークンを試合IDとセットで localStorage（`guest_games`）に保存する。読み書きは try/catch で、使えないときは空として扱う。`guestEditUrl()` は編集用リンク（トークンは # の後ろでサーバーに送らない）
 - `players.ts`: 選手名簿の定数と表示（守備位置 `FIELD_POSITIONS`、投打の選択肢、`handednessLabel()`、背番号順の `comparePlayers()`）
@@ -195,6 +197,11 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
   - 試合情報の画面で保存したら `rebaseDraft()`（自分の保存を conflict と取り違えないため）。ゲストは送っていない端末の記録も一緒に送る
   - 電波がなくても画面を開き直せるように、打席入力・打順の画面（とその JS）は Service Worker（`public/score-sw.js`、登録は `OfflineSupport`）がキャッシュする。ほかのページには触れない。ゲストの画面は、サーバーに届かないときは端末の記録で開く（`GuestGameGate`）
   - 名簿への助っ人の追加は、つながっているときだけ（記録とは別にすぐ保存する）
+- 守備の記録:
+  - 「投手ごとの合計」: 守備の回は相手のこの回の得点を入れて「この回を終える」（`games.opponent_innings` の回の位置に保存）。投手成績は「投手成績」シートで投手ごとに手で入れる（`pitching_summaries`、`order_no` は登板順）。失点の合計と相手の得点が合わなければ警告（保存はできる）
+  - 「相手も1打席ずつ」: 攻撃と同じ流れで相手の打席を記録（`opponent_batting_slot`、`pitcher_lineup_id` は今の投手）。失策出塁は失策した守備者1人を `fielders` に入れ、その時その守備位置にいた選手に記録する（打席の間の失策は守備者を残す列がないので記録しない）。投手成績は打席の記録から計算して表示する
+  - 投手は守備位置1の選手（DH なら打順の外の投手）。投手交代は打順・交代の画面で
+- 試合の終わり: 終わったら「お疲れさまでした」画面（スコア、試合情報の画面へ、ゲストにはチーム登録の案内（閉じたら `hide_game_end_team_promo`））。同点で予定の回が終わったら「延長する」（`scheduled_innings` を1増やす）。「試合終了」ボタンで時間切れ・コールド（`end_reason`）、「試合を再開する」で `通常` に戻す。没収と勝敗の手入力は確定のときに入れる
 - 打席の間のプレーは runner_events だけ（`plate_appearance_id` null）。1つのプレーの行は同じ `seq` にする。reason はプレーの種類と同じ名前（盗塁・暴投など）で、打点はつかない
 - runner_events の reason: 打者の動きは安打・凡打が「打球」、四死球が「四死球」、三振・振り逃げが「その他」、失策出塁は「失策」、野選は「野選」、妨害は「妨害」
 - 打順の保存: チームは消した行を delete してから残りを upsert、ゲストは `save_guest_game` で丸ごと入れ替え（`created_at` は送った値が残る）
