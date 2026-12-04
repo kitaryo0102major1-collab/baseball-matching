@@ -107,13 +107,19 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
 
   const seasonFilter = { season: season === 'all' ? null : season, seasonStartMonth }
   const tournaments = tournamentsOf(games, seasonFilter)
-  // 年度を変えて、その年度にない大会を選んでいたら全試合に戻す
-  const activeKind: Kind = kind.type === 'tournament' && !tournaments.includes(kind.name) ? { type: 'all' } : kind
+
+  // 年度を変えて、その年度にない大会を選んでいたら全試合に戻す（あとで通算に戻しても大会のままにしない）
+  function selectSeason(next: Season) {
+    setSeason(next)
+    if (kind.type === 'tournament' && !tournamentsOf(games, { season: next === 'all' ? null : next, seasonStartMonth }).includes(kind.name)) {
+      setKind({ type: 'all' })
+    }
+  }
 
   const filtered = filterGames(games, {
     ...seasonFilter,
-    gameType: activeKind.type === 'game' ? activeKind.gameType : null,
-    tournament: activeKind.type === 'tournament' ? activeKind.name : null,
+    gameType: kind.type === 'game' ? kind.gameType : null,
+    tournament: kind.type === 'tournament' ? kind.name : null,
   })
   const stats = computeStats(filtered, inningsPerGame)
   const playerById = new Map(players.map((p) => [p.id, p]))
@@ -140,11 +146,11 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
       <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-4 space-y-3">
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="年度">
           {seasons.map((y) => (
-            <button key={y} type="button" aria-pressed={season === y} onClick={() => setSeason(y)} className={chipClass(season === y)}>
+            <button key={y} type="button" aria-pressed={season === y} onClick={() => selectSeason(y)} className={chipClass(season === y)}>
               {seasonLabel(y, seasonStartMonth)}
             </button>
           ))}
-          <button type="button" aria-pressed={season === 'all'} onClick={() => setSeason('all')} className={chipClass(season === 'all')}>
+          <button type="button" aria-pressed={season === 'all'} onClick={() => selectSeason('all')} className={chipClass(season === 'all')}>
             通算
           </button>
         </div>
@@ -157,7 +163,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
               ...tournaments.map((name) => [{ type: 'tournament', name }, name] as [Kind, string]),
             ] as [Kind, string][]
           ).map(([k, label]) => {
-            const active = JSON.stringify(k) === JSON.stringify(activeKind)
+            const active = JSON.stringify(k) === JSON.stringify(kind)
             return (
               <button key={JSON.stringify(k)} type="button" aria-pressed={active} onClick={() => setKind(k)} className={`${chipClass(active)} max-w-[12rem] truncate`}>
                 {label}
