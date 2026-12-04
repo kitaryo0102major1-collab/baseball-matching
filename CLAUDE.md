@@ -28,6 +28,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
 | `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
 | `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token` | `GuestGameCreate`、`GuestGameEditor`、`GuestEditLink` |
+| `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。入口はマイページとチームホームの「成績」 | `TeamStatsView` |
 | `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
 | `/invite/[token]` | チーム招待の受諾 | `AcceptInviteButton` |
 | `/login`、`/auth/callback` | Google ログイン | `GoogleLoginButton` |
@@ -69,6 +70,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
   - `record.ts`: `buildPlateRecord()`（別名 `buildOffenseRecord`）入力した1打席を plate_appearances 1行と runner_events にする（攻撃・守備共通。先の塁の走者から順に seq を振る）。守備の得点には `earned` を入れる
   - `earned.ts`: `withEarned()` 守備の得点の自責点の予想。失策・妨害で出塁した打者、打席の間に失策で進んだ走者、捕逸で進んだ走者の得点と、その得点の動きの理由が失策・捕逸・妨害なら「自責なし」。失策出塁の打席で押し出されて進んだ走者は含めない
   - `pitching.ts`: `computePitchingLines()` 「相手も1打席ずつ」の試合の投手成績を打席の記録から計算（アウトはその時の投手、失点は走者を塁に出した投手）。`inningsLabel()`「5 1/3」、`pitchersInOrder()` 投手として出た人（登板順）
+- `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率は `innings_per_game` で換算、勝率は引き分けを除く）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
 - `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順・相手の回の得点・予定イニング・終わり方・投手ごとの合計）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進め、予定イニングも合わせる。`recordsFromServer()` はサーバーから読んだ行から記録の形を作る
 - `recordSenders.ts`: 記録をまとめて送る。チームは `sendTeamRecords()`（端末にない行を delete、ある行を upsert（pitching_summaries を含む）、最後に games の opponent_lineup・opponent_innings・scheduled_innings・end_reason を更新して updated_at を進める）、ゲストは `sendGuestRecords()`（save_guest_game）
