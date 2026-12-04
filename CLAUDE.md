@@ -21,7 +21,9 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール | `TeamFilters` |
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
 | `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待 | `TeamForm`、`MembersManager` |
-| `/mypage/games`、`/mypage/games/new`、`/mypage/games/[id]` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成・試合情報の編集と削除。打順・入力はまだない | `TeamGameCreate`、`TeamGameManager`、`GameInfoForm` |
+| `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
+| `/mypage/games/[id]` | チームの試合のスコアページ（下の「スコアページ」）と、試合情報の編集・削除 | `TeamScoreSheet`、`ScoreSheet`（共通）、`TeamGameManager` |
+| `/scores/[id]` | ゲストの試合のスコアページ。誰でも見られる（noindex）。編集用トークンがある端末だけ編集・確定でき、ない人には編集のボタンを出さない。下部に「スコアをつける」 | `GuestScorePage`、`ScoreSheet` |
 | `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力。攻撃と守備（「投手ごとの合計」は相手の回の得点、「相手も1打席ずつ」は攻撃と同じ流れ）、打席の間のプレー、直前の操作の取り消し、3アウトでの攻守交代、投手成績（シート）、試合終了（予定の回・サヨナラ・最終回の裏不要・時間切れ・コールド）と延長、「お疲れさまでした」画面。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput`、`PitchingSheet`、`GameOverPanel` |
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
 | `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
@@ -57,6 +59,10 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `seo.ts`: `pageMetadata()`。canonical と OG を毎回まとめて指定する（子の `openGraph` は親を丸ごと置き換えるため）
 - `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
+  - `notation.ts`: `plateNotation()` 打席の短い表記（「右安」「遊ゴ」「三振」「四球」「左本」「左２」「中飛」「遊失」など。位置は打球方向、なければ守備者の並びの最初）
+  - `boxscore.ts`: `computeBoxScore()` スコアページの集計（回ごとの得点。後攻が勝って行わなかった裏は x、サヨナラは「2x」。安打・失策、打撃の表（交代した人は字下げの行、同じ人の守備位置の変更は1行）、相手の打撃、投手）。`errorsByFielder()` 守備の失策をその時その守備位置にいた選手に付ける（打席の失策出塁は `fielders` の最後の数字、打席の間の失策は `runner_events.error_position`）
+  - `decisions.ts`: `suggestDecisions()` 投手の勝・敗・S・H の候補（勝: 最後に勝ち越したときの投手。先発が規定（予定7回以上は5回、未満は4回）に足りなければ救援で投球回が一番多い投手。敗: 決勝点を許した投手。S: 最後の投手でリード3点以内か3回以上。H: 途中の救援でリード3点以内で登板しリードを保った投手）
+  - `edit.ts`: あとからの打席の修正 `replacePlate()`・削除 `deletePlate()`・挿入 `insertPlateBefore()`。変えたあとは `reconcile()` で以降の記録を順に読み直す（通し番号の振り直し、回・塁状況・アウト数・走者の付け替え。塁にいなくなった走者の動きは消す）。アウトをヒットに直すと、次のアウトが前の回に入るなど、回の区切りも変わる
   - `state.ts`: `computeGameState()` 打席と走者の動きから、今の回・表裏・アウト・塁上・得点・次の打者（守備なら相手の打順と自チームの今の投手）・試合が終わったか（`over`）を出す。1回表から順に、終わっていない最初の回が今の回。攻撃と「相手も1打席ずつ」の守備は3アウト、「投手ごとの合計」の守備は相手の得点（`opponent_innings`）を入れたら終わり。試合終了は `gameOver()`: 予定イニングの裏まで終わった（同点なら延長で予定イニングを増やして続ける）、最終回以降の裏で後攻が勝ち越した（サヨナラ）、最終回の裏の前に後攻がリード（裏は不要）、時間切れ・コールド（`end_reason`）。`fielderAt()` はその打席の時にその守備位置にいる選手（投手・失策の記録先）。同じ打席の走者の動き、または打席の間のプレー（`plate_appearance_id` が null で同じ `seq` の行）はまとめて1つのプレーとして適用する。塁上の走者に代走・臨時代走が出ていれば置き換える（`substituteRunners()`）。打席の途中で3アウトになったら、次の回はその打席を終えていない打者から。守備の回は、3アウト・合計モードの回の得点・画面で「進む」を押した回で終わり扱い
   - `predict.ts`: `predictPlay()` 打席結果ごとの走者の動き・打点の予想、`rbiFor()` 打点のルール（失策・併殺・振り逃げでの得点、暴投・捕逸などでの得点は打点なし、押し出しはあり）。3アウト目が入るプレーでは得点を予想しない。併殺は一塁走者（いなければ先の塁の走者）と打者をアウトにする
   - `between.ts`: 打席の間のプレー（盗塁・盗塁死・暴投・捕逸・ボーク・牽制死・走塁死・失策）。`defaultTargets()` 対象の走者の初期値、`predictBetween()` 動きの予想（ボークは全員1つ進む、アウト系はアウト、ほかは1つ進む）、`buildBetweenRecord()`。`lastOperation()` / `withoutOperation()` 直前の操作（打席か打席の間のプレー）の取り消し。`lastOperationWithInnings()` は相手の回の得点（投手ごとの合計）も直前の操作に含める
@@ -199,9 +205,15 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
   - 名簿への助っ人の追加は、つながっているときだけ（記録とは別にすぐ保存する）
 - 守備の記録:
   - 「投手ごとの合計」: 守備の回は相手のこの回の得点を入れて「この回を終える」（`games.opponent_innings` の回の位置に保存）。投手成績は「投手成績」シートで投手ごとに手で入れる（`pitching_summaries`、`order_no` は登板順）。失点の合計と相手の得点が合わなければ警告（保存はできる）
-  - 「相手も1打席ずつ」: 攻撃と同じ流れで相手の打席を記録（`opponent_batting_slot`、`pitcher_lineup_id` は今の投手）。失策出塁は失策した守備者1人を `fielders` に入れ、その時その守備位置にいた選手に記録する（打席の間の失策は守備者を残す列がないので記録しない）。投手成績は打席の記録から計算して表示する
+  - 「相手も1打席ずつ」: 攻撃と同じ流れで相手の打席を記録（`opponent_batting_slot`、`pitcher_lineup_id` は今の投手）。失策出塁は失策した守備者1人を `fielders` に入れ、その時その守備位置にいた選手に記録する（打席の間の失策は `runner_events.error_position` に入れる）。投手成績は打席の記録から計算して表示する
   - 投手は守備位置1の選手（DH なら打順の外の投手）。投手交代は打順・交代の画面で
 - 試合の終わり: 終わったら「お疲れさまでした」画面（スコア、試合情報の画面へ、ゲストにはチーム登録の案内（閉じたら `hide_game_end_team_promo`））。同点で予定の回が終わったら「延長する」（`scheduled_innings` を1増やす）。「試合終了」ボタンで時間切れ・コールド（`end_reason`）、「試合を再開する」で `通常` に戻す。没収と勝敗の手入力は確定のときに入れる
+- スコアページ（`ScoreSheet`）: 上部（日付・種類・大会名・場所、得点、確定なら勝敗、終わり方）、スコアボード、打撃（打数・安打・打点・得点・三振・四球・盗塁・失策と各打席の短い表記）、投手（投球回・打者数・被安打・被本塁打・奪三振・四球・死球・失点・自責点と勝敗S）、「相手も1打席ずつ」なら相手の打撃。表は横にスクロールし、選手名の列は固定
+  - 確定（`ConfirmGameSheet`）: 終わり方（通常・時間切れ・コールド・没収）、勝敗は得点から（没収だけ手で）、投手の勝敗S は候補を出して選び直せる。`games.status = 確定`、`pitching_decisions` を保存。ゲストが確定したら「この試合をチームの成績として残しましょう」（閉じたら `hide_confirm_team_promo`）
+  - 確定した試合を直すとき（打席入力・打順・打席の修正）は「入力中に戻して修正しますか？」で `入力中` に戻す
+  - 打撃の表の打席を押すと、その打席の修正・削除、その前への挿入（`PlateEditSheet`）
+  - 確定・修正も記録の端末保存と送信（`useGameRecords`）に乗せている（`GameRecords` に status・forfeitResult・pitchingDecisions）
+- `runner_events.error_position`（1〜9）: 守備の回の打席の間の失策をした守備位置（「走者のプレー」で失策を選ぶと選ぶ）。reason が失策のときだけ入れられる（check 制約）。マイグレーション `20261204000000_runner_error_position.sql`
 - 打席の間のプレーは runner_events だけ（`plate_appearance_id` null）。1つのプレーの行は同じ `seq` にする。reason はプレーの種類と同じ名前（盗塁・暴投など）で、打点はつかない
 - runner_events の reason: 打者の動きは安打・凡打が「打球」、四死球が「四死球」、三振・振り逃げが「その他」、失策出塁は「失策」、野選は「野選」、妨害は「妨害」
 - 打順の保存: チームは消した行を delete してから残りを upsert、ゲストは `save_guest_game` で丸ごと入れ替え（`created_at` は送った値が残る）

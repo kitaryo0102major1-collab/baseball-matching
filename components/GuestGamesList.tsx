@@ -100,7 +100,7 @@ export default function GuestGamesList() {
                 <p className="text-sm text-[var(--ink-sub)]">チームに取り込み済みの試合です。チームの試合一覧から開いてください。</p>
               ) : (
                 <>
-                  <Link href={`/scores/${g.id}/edit`} className="block group">
+                  <Link href={`/scores/${g.id}`} className="block group">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-[var(--ink-mute)]">
                         {g.game_date ? `${g.game_date.slice(0, 4)}年 ${gameDateLabel(g.game_date)}` : ''}

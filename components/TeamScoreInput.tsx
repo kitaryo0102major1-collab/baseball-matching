@@ -1,6 +1,6 @@
 'use client'
 
-import { recordsFromServer, useGameRecords, type PitchingSummaryRow } from '@/lib/gameRecords'
+import { recordsFromServer, useGameRecords, type PitchingDecisionRow, type PitchingSummaryRow } from '@/lib/gameRecords'
 import type { LineupRow } from '@/lib/lineup'
 import { sendTeamRecords } from '@/lib/recordSenders'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
@@ -16,13 +16,14 @@ interface Props {
   pas: PlateAppearance[]
   events: RunnerEvent[]
   summaries: PitchingSummaryRow[]
+  decisions: PitchingDecisionRow[]
 }
 
 // チームの試合の打席入力。記録は端末に保存し、裏でまとめて送る（lib/gameRecords.ts）
-export default function TeamScoreInput({ game, teamName, rows, players, pas, events, summaries }: Props) {
+export default function TeamScoreInput({ game, teamName, rows, players, pas, events, summaries, decisions }: Props) {
   const store = useGameRecords({
     gameId: game.id,
-    server: recordsFromServer(game, rows, pas, events, summaries),
+    server: recordsFromServer(game, rows, pas, events, summaries, decisions),
     serverUpdatedAt: game.updated_at,
     send: (records, expected) => sendTeamRecords(game.id, records, expected),
   })
@@ -54,7 +55,7 @@ export default function TeamScoreInput({ game, teamName, rows, players, pas, eve
         nameOf={nameOf}
         batsOf={(row) => (row.player_id ? playerById.get(row.player_id)?.bats ?? null : null)}
         lineupHref={`/mypage/games/${game.id}/lineup`}
-        infoHref={`/mypage/games/${game.id}`}
+        scoreHref={`/mypage/games/${game.id}`}
         statusSlot={<SyncStatus state={store.syncState} pending={store.pending} />}
         isGuest={false}
       />

@@ -74,6 +74,8 @@ export interface RunnerEvent {
   to_base: ToBase
   reason: RunnerReason
   earned: boolean | null
+  // 守備の回の打席の間の失策: 失策した守備位置（1〜9）。それ以外は null
+  error_position?: number | null
 }
 
 // 塁上の走者（自チームは出場の行の id、相手は打順番号）
@@ -93,4 +95,6 @@ export interface Move {
   reason: RunnerReason
   // 守備の回の得点だけ: 自責点か（失策・捕逸が絡んだ得点は false と予想する）
   earned?: boolean
+  // 守備の回の打席の間の失策: 失策した守備位置
+  errorPosition?: number
 }

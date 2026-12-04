@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { readDraft, recordsFromServer, useGameRecords, type PitchingSummaryRow } from '@/lib/gameRecords'
+import { readDraft, recordsFromServer, useGameRecords, type PitchingDecisionRow, type PitchingSummaryRow } from '@/lib/gameRecords'
 import { getGuestToken } from '@/lib/guestGames'
 import { toLineupRow } from '@/lib/lineup'
 import { sendGuestRecords } from '@/lib/recordSenders'
@@ -46,12 +46,14 @@ export default function GuestGameGate({
           opponent_innings: (draft.records.opponentInnings ?? meta.game.opponent_innings) as number[],
           scheduled_innings: draft.records.scheduledInnings ?? meta.game.scheduled_innings,
           end_reason: draft.records.endReason ?? meta.game.end_reason,
+          status: draft.records.status ?? meta.game.status,
+          forfeit_result: draft.records.forfeitResult !== undefined ? draft.records.forfeitResult : meta.game.forfeit_result,
         },
         lineups: draft.records.lineups as unknown as Record<string, unknown>[],
         plate_appearances: draft.records.pas as unknown as Record<string, unknown>[],
         runner_events: draft.records.events as unknown as Record<string, unknown>[],
         pitching_summaries: (draft.records.pitchingSummaries ?? meta.pitching_summaries ?? []) as unknown as Record<string, unknown>[],
-        pitching_decisions: meta.pitching_decisions ?? [],
+        pitching_decisions: (draft.records.pitchingDecisions ?? meta.pitching_decisions ?? []) as unknown as Record<string, unknown>[],
       },
     })
   }, [state.status, gameId])
@@ -94,13 +96,12 @@ export function useGuestRecords(gameId: string, token: string, data: ScoreGame) 
       data.lineups.map(toLineupRow),
       data.plate_appearances as unknown as PlateAppearance[],
       data.runner_events as unknown as RunnerEvent[],
-      data.pitching_summaries as unknown as PitchingSummaryRow[]
+      data.pitching_summaries as unknown as PitchingSummaryRow[],
+      data.pitching_decisions as unknown as PitchingDecisionRow[]
     ),
     serverUpdatedAt: data.game.updated_at,
     meta,
     send: (records, expected) =>
-      sendGuestRecords(gameId, token, records, expected, {
-        pitching_decisions: data.pitching_decisions,
-      }),
+      sendGuestRecords(gameId, token, records, expected),
   })
 }

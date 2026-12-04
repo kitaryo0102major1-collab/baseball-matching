@@ -35,8 +35,8 @@ interface Props {
   nameOf: (lineupId: string | null) => string
   batsOf: (row: LineupRow) => Bats | null
   lineupHref: string
-  // 試合が終わったあとの行き先（スコアページができるまでは試合情報の画面）
-  infoHref: string
+  // スコアページ（試合が終わったあとの行き先）
+  scoreHref: string
   // 保存状態の表示（上部のスコアの下に出す）
   statusSlot?: React.ReactNode
   // ゲストの試合（試合終了の画面でチーム登録を案内する）
@@ -135,7 +135,7 @@ export default function ScoreInput({
   nameOf,
   batsOf,
   lineupHref,
-  infoHref,
+  scoreHref,
   statusSlot,
   isGuest,
 }: Props) {
@@ -171,6 +171,7 @@ export default function ScoreInput({
   const [pitchingOpen, setPitchingOpen] = useState(false)
   const [endOpen, setEndOpen] = useState(false)
   const [oppRuns, setOppRuns] = useState(0)
+  const [reopenOpen, setReopenOpen] = useState(false)
   // 3アウトで攻守交代したときの短い表示（「1回表 終了」）
   const [inningEnd, setInningEnd] = useState<string | null>(null)
 
@@ -361,7 +362,7 @@ export default function ScoreInput({
         : []),
   ]
   // 打席を入力できる状態か
-  const canInput = !state.over && !state.defensePending && (state.isOffense ? !!batter : !!state.pitcher && !!state.opponentSlot)
+  const canInput = records.status !== '確定' && !state.over && !state.defensePending && (state.isOffense ? !!batter : !!state.pitcher && !!state.opponentSlot)
 
   return (
     <div className="pb-28">
@@ -396,17 +397,28 @@ export default function ScoreInput({
         </p>
       )}
 
-      {state.over ? (
+      {records.status === '確定' ? (
+        <section className="mt-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-3 text-center">
+          <p className="text-base font-bold text-[var(--ink)]">この試合は確定しています</p>
+          <p className="text-sm text-[var(--ink-sub)]">修正するときは、入力中に戻してください。</p>
+          <button type="button" onClick={() => setReopenOpen(true)} className="w-full bg-[var(--green)] text-white font-bold min-h-12 rounded-xl text-base">
+            入力中に戻して修正する
+          </button>
+          <Link href={scoreHref} className="block text-sm text-[var(--green)] underline min-h-9">
+            スコアページへ
+          </Link>
+        </section>
+      ) : state.over ? (
         <GameOverPanel
           over={state.over}
           ourName={ourName}
           opponentName={opponentName}
           score={state.score}
           scheduledInnings={records.scheduledInnings}
-          infoHref={infoHref}
+          scoreHref={scoreHref}
           isGuest={isGuest}
           onExtend={() => commit({ scheduledInnings: records.scheduledInnings + 1 })}
-          onResume={() => commit({ endReason: '通常' })}
+          onResume={() => commit({ endReason: '通常', forfeitResult: null })}
         />
       ) : state.defensePending ? (
         // 守備の記録方式「投手ごとの合計」: 相手のこの回の得点だけを入れる
@@ -694,7 +706,7 @@ export default function ScoreInput({
         >
           投手成績
         </button>
-        {!state.over && (
+        {!state.over && records.status !== '確定' && (
           <button
             type="button"
             onClick={() => setEndOpen(true)}
@@ -704,7 +716,7 @@ export default function ScoreInput({
           </button>
         )}
       </div>
-      {lastOp && (
+      {lastOp && records.status !== '確定' && (
         <button type="button" onClick={() => setUndoOpen(true)} className="mt-2 w-full text-xs text-[var(--ink-mute)] underline min-h-11">
           直前の操作を取り消す
         </button>
@@ -725,6 +737,18 @@ export default function ScoreInput({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={reopenOpen}
+        title="入力中に戻して修正しますか？"
+        description="確定を取り消して「入力中」に戻します。修正が終わったら、スコアページでもう一度確定してください。"
+        confirmLabel="入力中に戻す"
+        onConfirm={() => {
+          commit({ status: '入力中' })
+          setReopenOpen(false)
+        }}
+        onClose={() => setReopenOpen(false)}
+      />
 
       <ConfirmDialog
         open={undoOpen}
@@ -762,6 +786,10 @@ export default function ScoreInput({
           runnerName={runnerName}
           isDefense={!state.isOffense}
           withEarnedFlags={(m) => withEarned(m, state.bases, null, events, state.inning)}
+          fielderName={(pos) => {
+            const f = fielderAt(rows, String(pos), state.nextSeq)
+            return f ? nameOf(f.id) : null
+          }}
           onSave={recordPlay}
           onClose={() => setPlayOpen(false)}
         />
@@ -794,6 +822,7 @@ function BetweenSheet({
   runnerName,
   isDefense,
   withEarnedFlags,
+  fielderName,
   onSave,
   onClose,
 }: {
@@ -801,6 +830,8 @@ function BetweenSheet({
   runnerName: (r: Runner | null | undefined) => string
   isDefense: boolean
   withEarnedFlags: (moves: Move[]) => Move[]
+  // 守備の回の失策: その守備位置にいる自チームの選手の名前
+  fielderName: (position: number) => string | null
   onSave: (moves: Move[]) => string | null
   onClose: () => void
 }) {
@@ -809,7 +840,10 @@ function BetweenSheet({
   const [targets, setTargets] = useState<Base[]>(() => defaultTargets('盗塁', bases))
   const [moves, setMoves] = useState<Move[]>(() => flag(predictBetween('盗塁', bases, defaultTargets('盗塁', bases))))
   const [error, setError] = useState<string | null>(null)
+  // 守備の回の失策をした守備位置
+  const [errorPos, setErrorPos] = useState<number | null>(null)
   const runners = (['3', '2', '1'] as Base[]).filter((b) => bases[b])
+  const needsFielder = isDefense && kind === '失策'
 
   function chooseKind(k: BetweenKind) {
     const t = defaultTargets(k, bases)
@@ -835,7 +869,11 @@ function BetweenSheet({
 
   function submit() {
     setError(null)
-    const err = onSave(moves)
+    if (needsFielder && !errorPos) {
+      setError('失策した守備者を選んでください。')
+      return
+    }
+    const err = onSave(needsFielder ? moves.map((m) => (m.reason === '失策' ? { ...m, errorPosition: errorPos! } : m)) : moves)
     if (err) setError(err)
   }
 
@@ -863,6 +901,31 @@ function BetweenSheet({
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {needsFielder && (
+        <div>
+          <p className="text-xs font-bold text-[var(--ink-mute)] mb-1.5">失策した守備者</p>
+          <div className="grid grid-cols-9 gap-1">
+            {(['投', '捕', '一', '二', '三', '遊', '左', '中', '右'] as const).map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={errorPos === i + 1}
+                aria-label={`${i + 1} ${label}`}
+                onClick={() => setErrorPos(i + 1)}
+                className={`${choiceClass(errorPos === i + 1)} px-0 text-xs`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {errorPos && (
+            <p className="text-xs text-[var(--ink-sub)] mt-1">
+              {fielderName(errorPos) ? `失策の記録先: ${fielderName(errorPos)}` : 'この守備位置の選手が打順にいません'}
+            </p>
+          )}
         </div>
       )}
 

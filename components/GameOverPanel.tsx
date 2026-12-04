@@ -19,7 +19,7 @@ interface Props {
   opponentName: string
   score: { our: number; opponent: number }
   scheduledInnings: number
-  infoHref: string
+  scoreHref: string
   isGuest: boolean
   // 同点で予定の回が終わったとき、1回延ばして続ける
   onExtend: () => void
@@ -28,7 +28,7 @@ interface Props {
 }
 
 // 試合が終わったときの「お疲れさまでした」画面
-export default function GameOverPanel({ over, ourName, opponentName, score, scheduledInnings, infoHref, isGuest, onExtend, onResume }: Props) {
+export default function GameOverPanel({ over, ourName, opponentName, score, scheduledInnings, scoreHref, isGuest, onExtend, onResume }: Props) {
   const [showPromo, setShowPromo] = useState(false)
 
   useEffect(() => {
@@ -69,8 +69,8 @@ export default function GameOverPanel({ over, ourName, opponentName, score, sche
         </div>
         <p className="text-sm font-bold text-[var(--ink-sub)]">{result}</p>
 
-        <Link href={infoHref} className="block bg-[var(--green)] text-white font-bold py-3 rounded-xl text-sm">
-          試合情報の画面へ
+        <Link href={scoreHref} className="block bg-[var(--green)] text-white font-bold py-3 rounded-xl text-sm">
+          スコアページへ（確定はこちら）
         </Link>
         {over.reason === 'regulation' && over.tied && (
           <button type="button" onClick={onExtend} className="w-full min-h-11 border border-[var(--line)] rounded-xl text-sm font-bold text-[var(--ink)]">
@@ -82,7 +82,6 @@ export default function GameOverPanel({ over, ourName, opponentName, score, sche
             試合を再開する
           </button>
         )}
-        <p className="text-xs text-[var(--ink-mute)]">スコアページと試合の確定は、もうすぐ使えるようになります。</p>
       </div>
 
       {showPromo && (

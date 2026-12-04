@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LineupRow } from './lineup'
 import type { EndReason } from './scoring/state'
+import type { GameStatus } from './types'
 import type { PlateAppearance, RunnerEvent } from './scoring/types'
 
 // 投手ごとの合計（pitching_summaries の行）。守備を「投手ごとの合計」で記録する試合で使う
@@ -24,6 +25,13 @@ export interface PitchingSummaryRow {
   hr: number
 }
 
+// 投手の勝・敗・S・H（pitching_decisions の行）
+export interface PitchingDecisionRow {
+  id: string
+  lineup_id: string
+  decision: 'W' | 'L' | 'S' | 'H'
+}
+
 export interface GameRecords {
   lineups: LineupRow[]
   pas: PlateAppearance[]
@@ -36,6 +44,10 @@ export interface GameRecords {
   // 時間切れ・コールドで終えたとき。games.end_reason
   endReason: EndReason
   pitchingSummaries: PitchingSummaryRow[]
+  // 確定（games.status）と、没収試合の勝ち負け（games.forfeit_result）、投手の勝敗S
+  status: GameStatus
+  forfeitResult: '勝ち' | '負け' | null
+  pitchingDecisions: PitchingDecisionRow[]
 }
 
 interface Draft {
@@ -220,11 +232,14 @@ export function recordsFromServer(
     opponent_innings?: (number | null)[] | null
     scheduled_innings: number
     end_reason?: EndReason | null
+    status?: GameStatus
+    forfeit_result?: '勝ち' | '負け' | null
   },
   lineups: LineupRow[],
   pas: PlateAppearance[],
   events: RunnerEvent[],
-  summaries: PitchingSummaryRow[]
+  summaries: PitchingSummaryRow[],
+  decisions: PitchingDecisionRow[] = []
 ): GameRecords {
   return {
     lineups,
@@ -235,5 +250,8 @@ export function recordsFromServer(
     scheduledInnings: game.scheduled_innings,
     endReason: game.end_reason ?? '通常',
     pitchingSummaries: summaries,
+    status: game.status ?? '入力中',
+    forfeitResult: game.forfeit_result ?? null,
+    pitchingDecisions: decisions,
   }
 }

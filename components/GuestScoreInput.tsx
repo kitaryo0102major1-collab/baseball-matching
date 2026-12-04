@@ -33,7 +33,7 @@ function GuestRecordsInput({ gameId, token, data }: { gameId: string; token: str
         nameOf={(id) => (id ? rowById.get(id)?.guest_name ?? '—' : '—')}
         batsOf={(row) => row.guest_bats}
         lineupHref={`/scores/${gameId}/lineup`}
-        infoHref={`/scores/${gameId}/edit`}
+        scoreHref={`/scores/${gameId}`}
         statusSlot={<SyncStatus state={store.syncState} pending={store.pending} />}
         isGuest
       />

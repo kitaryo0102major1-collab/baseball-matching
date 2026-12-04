@@ -43,3 +43,6 @@ next-env.d.ts
 # next-sitemap（ビルド時に生成）
 /public/robots.txt
 /public/sitemap*.xml
+
+# Claude のローカル設定（プレビューの起動設定など）
+/.claude/

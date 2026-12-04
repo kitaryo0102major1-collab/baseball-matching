@@ -25,6 +25,7 @@ const PA_COLUMNS = [
   'outs_on_play',
   'runners_before',
 ]
+const DECISION_COLUMNS = ['id', 'lineup_id', 'decision']
 const SUMMARY_COLUMNS = ['id', 'lineup_id', 'order_no', 'outs', 'bf', 'h', 'r', 'er', 'bb', 'hbp', 'so', 'hr']
 const EVENT_COLUMNS = [
   'id',
@@ -38,6 +39,7 @@ const EVENT_COLUMNS = [
   'to_base',
   'reason',
   'earned',
+  'error_position',
 ]
 
 // チーム: 端末にない行を消し、ある行を upsert する。送る前の games.updated_at が基準と違えば conflict
@@ -48,7 +50,10 @@ export async function sendTeamRecords(gameId: string, records: GameRecords, expe
   const conflict = expected !== null && game.updated_at !== expected
 
   const keep = (ids: string[]) => `(${ids.join(',')})`
-  const removeMissing = async (table: 'runner_events' | 'plate_appearances' | 'pitching_summaries' | 'game_lineups', ids: string[]) => {
+  const removeMissing = async (
+    table: 'runner_events' | 'plate_appearances' | 'pitching_summaries' | 'pitching_decisions' | 'game_lineups',
+    ids: string[]
+  ) => {
     let q = sb.from(table).delete().eq('game_id', gameId)
     if (ids.length) q = q.not('id', 'in', keep(ids))
     const { error } = await q
@@ -58,11 +63,16 @@ export async function sendTeamRecords(gameId: string, records: GameRecords, expe
   await removeMissing('runner_events', records.events.map((e) => e.id))
   await removeMissing('plate_appearances', records.pas.map((p) => p.id))
   await removeMissing('pitching_summaries', records.pitchingSummaries.map((p) => p.id))
+  await removeMissing('pitching_decisions', records.pitchingDecisions.map((p) => p.id))
   await removeMissing('game_lineups', records.lineups.map((l) => l.id))
 
   // まとめて upsert するときは、全部の行を同じ列にそろえる。サーバーから読んだ行（created_at などがある）と
   // 画面で作った行（ない）が混ざると、ない列が null になって失敗するため
-  const upsert = async (table: 'game_lineups' | 'plate_appearances' | 'runner_events' | 'pitching_summaries', rows: object[], columns: string[]) => {
+  const upsert = async (
+    table: 'game_lineups' | 'plate_appearances' | 'runner_events' | 'pitching_summaries' | 'pitching_decisions',
+    rows: object[],
+    columns: string[]
+  ) => {
     if (rows.length === 0) return
     const picked = rows.map((r) => {
       const src = r as Record<string, unknown>
@@ -81,6 +91,7 @@ export async function sendTeamRecords(gameId: string, records: GameRecords, expe
   await upsert('plate_appearances', records.pas, PA_COLUMNS)
   await upsert('runner_events', records.events, EVENT_COLUMNS)
   await upsert('pitching_summaries', records.pitchingSummaries, SUMMARY_COLUMNS)
+  await upsert('pitching_decisions', records.pitchingDecisions, DECISION_COLUMNS)
 
   // games を更新して updated_at を進める（ほかの端末がこの保存に気づけるように）
   const { data: saved, error } = await sb
@@ -90,6 +101,8 @@ export async function sendTeamRecords(gameId: string, records: GameRecords, expe
       opponent_innings: records.opponentInnings,
       scheduled_innings: records.scheduledInnings,
       end_reason: records.endReason,
+      forfeit_result: records.endReason === '没収' ? records.forfeitResult : null,
+      status: records.status,
     })
     .eq('id', gameId)
     .select('updated_at')
@@ -98,13 +111,12 @@ export async function sendTeamRecords(gameId: string, records: GameRecords, expe
   return { updatedAt: saved.updated_at as string, conflict }
 }
 
-// ゲスト: save_guest_game で丸ごと入れ替える。勝敗はまだこの画面で扱わないので、読んだものをそのまま送る
+// ゲスト: save_guest_game で丸ごと入れ替える
 export async function sendGuestRecords(
   gameId: string,
   token: string,
   records: GameRecords,
   expected: string | null,
-  passthrough: { pitching_decisions: unknown[] }
 ): Promise<SendResult> {
   const { data, error } = await anon.rpc('save_guest_game', {
     p_game_id: gameId,
@@ -114,12 +126,14 @@ export async function sendGuestRecords(
       opponent_innings: records.opponentInnings,
       scheduled_innings: records.scheduledInnings,
       end_reason: records.endReason,
+      forfeit_result: records.endReason === '没収' ? records.forfeitResult : null,
+      status: records.status,
     },
     p_lineups: records.lineups.map((r) => ({ ...r, player_id: null })),
     p_plate_appearances: records.pas,
     p_runner_events: records.events,
     p_pitching_summaries: records.pitchingSummaries,
-    p_pitching_decisions: passthrough.pitching_decisions,
+    p_pitching_decisions: records.pitchingDecisions,
     p_expected_updated_at: expected,
   })
   if (error) throw error

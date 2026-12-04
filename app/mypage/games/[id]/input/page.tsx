@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { requireMyTeams } from '@/lib/myTeam'
 import { toLineupRow } from '@/lib/lineup'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
-import type { PitchingSummaryRow } from '@/lib/gameRecords'
+import type { PitchingDecisionRow, PitchingSummaryRow } from '@/lib/gameRecords'
 import type { Game, Player } from '@/lib/types'
 import TeamScoreInput from '@/components/TeamScoreInput'
 import OfflineSupport from '@/components/OfflineSupport'
@@ -31,12 +31,13 @@ export default async function TeamInputPage({ params }: Props) {
   // 選択中のチームを切り替えたら、そのチームの試合一覧へ
   if (game.team_id !== team.id) redirect('/mypage/games')
 
-  const [{ data: lineups }, { data: players }, { data: pas }, { data: events }, { data: summaries }] = await Promise.all([
+  const [{ data: lineups }, { data: players }, { data: pas }, { data: events }, { data: summaries }, { data: decisions }] = await Promise.all([
     supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),
     supabase.from('players').select('*').eq('team_id', team.id),
     supabase.from('plate_appearances').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
     supabase.from('runner_events').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
     supabase.from('pitching_summaries').select('*').eq('game_id', game.id).order('order_no', { ascending: true }),
+    supabase.from('pitching_decisions').select('*').eq('game_id', game.id),
   ])
 
   return (
@@ -59,6 +60,7 @@ export default async function TeamInputPage({ params }: Props) {
         pas={(pas ?? []) as PlateAppearance[]}
         events={(events ?? []) as RunnerEvent[]}
         summaries={(summaries ?? []) as PitchingSummaryRow[]}
+        decisions={(decisions ?? []) as PitchingDecisionRow[]}
       />
       <OfflineSupport />
     </div>

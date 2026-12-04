@@ -1,0 +1,57 @@
+'use client'
+
+import { recordsFromServer, useGameRecords, type PitchingDecisionRow, type PitchingSummaryRow } from '@/lib/gameRecords'
+import type { LineupRow } from '@/lib/lineup'
+import { sendTeamRecords } from '@/lib/recordSenders'
+import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
+import type { Game, Player } from '@/lib/types'
+import ScoreSheet from './ScoreSheet'
+import SyncStatus, { ConflictNotice } from './SyncStatus'
+
+interface Props {
+  game: Game
+  teamName: string
+  rows: LineupRow[]
+  players: Player[]
+  pas: PlateAppearance[]
+  events: RunnerEvent[]
+  summaries: PitchingSummaryRow[]
+  decisions: PitchingDecisionRow[]
+}
+
+// チームの試合のスコアページ。確定・打席の修正も、打席入力と同じく端末に保存して裏で送る
+export default function TeamScoreSheet({ game, teamName, rows, players, pas, events, summaries, decisions }: Props) {
+  const store = useGameRecords({
+    gameId: game.id,
+    server: recordsFromServer(game, rows, pas, events, summaries, decisions),
+    serverUpdatedAt: game.updated_at,
+    send: (records, expected) => sendTeamRecords(game.id, records, expected),
+  })
+
+  if (!store.ready) return <div className="text-center py-16 text-sm text-[var(--ink-mute)]">読み込み中...</div>
+
+  const playerById = new Map(players.map((p) => [p.id, p]))
+  const rowById = new Map(store.records.lineups.map((r) => [r.id, r]))
+  const nameOf = (lineupId: string | null) => {
+    const row = lineupId ? rowById.get(lineupId) : null
+    if (!row?.player_id) return '—'
+    return playerById.get(row.player_id)?.display_name ?? '（名簿から削除された選手）'
+  }
+
+  return (
+    <>
+      {store.conflict && <ConflictNotice onClose={store.dismissConflict} />}
+      <ScoreSheet
+        game={game}
+        ourName={teamName}
+        opponentName={game.opponent_name}
+        records={store.records}
+        nameOf={nameOf}
+        commit={store.commit}
+        inputHref={`/mypage/games/${game.id}/input`}
+        lineupHref={`/mypage/games/${game.id}/lineup`}
+        statusSlot={<SyncStatus state={store.syncState} pending={store.pending} />}
+      />
+    </>
+  )
+}

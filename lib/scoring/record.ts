@@ -56,6 +56,8 @@ export function buildPlateRecord(
     reason: m.reason,
     // 自責点かどうかは守備の回の得点だけ（DB の check 制約も同じ）
     earned: !offense && m.to === 'H' ? m.earned !== false : null,
+    // 打席での失策は plate_appearances.fielders に入れる
+    error_position: null,
   }))
   return { pa, events }
 }

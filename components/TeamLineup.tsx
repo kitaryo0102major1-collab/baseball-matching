@@ -1,6 +1,6 @@
 'use client'
 
-import { recordsFromServer, useGameRecords, type PitchingSummaryRow } from '@/lib/gameRecords'
+import { recordsFromServer, useGameRecords, type PitchingDecisionRow, type PitchingSummaryRow } from '@/lib/gameRecords'
 import { referencedLineupError, type LineupRow } from '@/lib/lineup'
 import { sendTeamRecords } from '@/lib/recordSenders'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
@@ -17,13 +17,14 @@ interface Props {
   pas: PlateAppearance[]
   events: RunnerEvent[]
   summaries: PitchingSummaryRow[]
+  decisions: PitchingDecisionRow[]
 }
 
 // チームの試合の打順と交代。記録は打席入力と同じく端末に保存し、裏でまとめて送る
-export default function TeamLineup({ game, teamId, initialRows, players, pas, events, summaries }: Props) {
+export default function TeamLineup({ game, teamId, initialRows, players, pas, events, summaries, decisions }: Props) {
   const store = useGameRecords({
     gameId: game.id,
-    server: recordsFromServer(game, initialRows, pas, events, summaries),
+    server: recordsFromServer(game, initialRows, pas, events, summaries, decisions),
     serverUpdatedAt: game.updated_at,
     send: (records, expected) => sendTeamRecords(game.id, records, expected),
   })

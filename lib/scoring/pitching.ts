@@ -35,6 +35,25 @@ export function inningsLabel(outs: number) {
 // 打席の記録から投手ごとの成績を出す。並びは登板順。
 // アウトはその時に投げていた投手、失点はその走者を塁に出した投手（責任投手）に付ける
 export function computePitchingLines(pas: PlateAppearance[], events: RunnerEvent[]): PitchingLine[] {
+  return walkDefense(pas, events).lines
+}
+
+// 守備の得点（runner_events の id）ごとの責任投手（出場の行の id）
+export function runOwners(pas: PlateAppearance[], events: RunnerEvent[]): Map<string, string> {
+  return walkDefense(pas, events).owners
+}
+
+// 「投手の交代のタイミング」: その投手が最初に相手の打席に立ち向かった打席の seq
+export function pitcherFirstSeq(pas: PlateAppearance[]): Map<string, number> {
+  const first = new Map<string, number>()
+  for (const p of [...pas].filter((p) => !p.is_offense && p.pitcher_lineup_id).sort((a, b) => a.seq - b.seq)) {
+    if (!first.has(p.pitcher_lineup_id!)) first.set(p.pitcher_lineup_id!, p.seq)
+  }
+  return first
+}
+
+function walkDefense(pas: PlateAppearance[], events: RunnerEvent[]) {
+  const owners = new Map<string, string>()
   const defensePas = pas.filter((p) => !p.is_offense && p.pitcher_lineup_id).sort((a, b) => a.seq - b.seq)
   const paById = new Map(defensePas.map((p) => [p.id, p]))
   const lines = new Map<string, PitchingLine>()
@@ -72,6 +91,7 @@ export function computePitchingLines(pas: PlateAppearance[], events: RunnerEvent
         if (e.to_base === 'OUT') line(current).outs++
         if (e.to_base === 'H') {
           const owner = (slot !== null && responsible.get(slot)) || current
+          owners.set(e.id, owner)
           line(owner).r++
           if (e.earned !== false) line(owner).er++
         }
@@ -84,7 +104,7 @@ export function computePitchingLines(pas: PlateAppearance[], events: RunnerEvent
   const order: string[] = []
   for (const pa of defensePas) if (!order.includes(pa.pitcher_lineup_id!)) order.push(pa.pitcher_lineup_id!)
   for (const id of lines.keys()) if (!order.includes(id)) order.push(id)
-  return order.map((id) => lines.get(id)!)
+  return { lines: order.map((id) => lines.get(id)!), owners }
 }
 
 // 投手として出た人（登板順）。守備位置1の先発・投手交代の行

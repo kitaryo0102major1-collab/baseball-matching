@@ -63,6 +63,7 @@ export function buildBetweenRecord(state: GameState, moves: Move[], newId: () =>
       reason: m.reason,
       // 守備の回の得点だけ、自責点か（失策・捕逸が絡めば false）
       earned: !state.isOffense && m.to === 'H' ? m.earned !== false : null,
+      error_position: !state.isOffense && m.reason === '失策' ? m.errorPosition ?? null : null,
     }))
 }
 
