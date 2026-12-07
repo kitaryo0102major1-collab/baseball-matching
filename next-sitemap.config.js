@@ -7,8 +7,8 @@ module.exports = {
       { userAgent: '*', allow: '/' },
     ],
   },
-  // /scores は紹介ページにするまで noindex（紹介ページにしたら '/scores' だけ外す）
-  exclude: ['/login', '/mypage', '/mypage/*', '/auth/*', '/invite/*', '/scores', '/scores/*'],
+  // /scores（スコア機能の紹介ページ）は載せ、その下の試合・入力の画面は載せない。/og/* は OGP 画像
+  exclude: ['/login', '/mypage', '/mypage/*', '/auth/*', '/invite/*', '/scores/*', '/og/*'],
   // 動的に描画するページは自動収集されないため、明示的に追加する
   additionalPaths: async (config) =>
     Promise.all(['/teams', '/posts', '/posts?type=helper', '/posts?type=member'].map((p) => config.transform(config, p))),

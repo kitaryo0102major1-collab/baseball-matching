@@ -151,6 +151,15 @@ export default async function TeamPage({ params }: Props) {
           ほかの募集を見る →
         </Link>
       </div>
+
+      {/* スコア機能の紹介ページへ */}
+      <Link
+        href="/scores"
+        className="block bg-[var(--surface)] border border-[var(--line)] rounded-2xl px-5 py-4 hover:border-[var(--green)]/40 transition-colors"
+      >
+        <p className="text-sm font-bold text-[var(--ink)]">草野球のスコアを、スマホで無料でつける</p>
+        <p className="text-xs text-[var(--ink-sub)] mt-1">登録不要。1打席ずつボタンで入力するだけ →</p>
+      </Link>
     </div>
   )
 }

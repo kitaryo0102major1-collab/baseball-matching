@@ -14,14 +14,25 @@ interface PageMetadataOptions {
   description?: string
   path: string
   noindex?: boolean
+  // true なら title をそのまま使う（「| 草野球マッチ」を付けない。自分で末尾にサイト名を入れるページ用）
+  absoluteTitle?: boolean
+  // ページ専用の OGP 画像（省略するとサイト共通）
+  image?: string
 }
 
 // Next.js は openGraph / twitter を親から丸ごと置き換えるので、画像も含めて毎回すべて指定する
-export function pageMetadata({ title, description = SITE_DESCRIPTION, path, noindex }: PageMetadataOptions): Metadata {
-  const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_TITLE
+export function pageMetadata({
+  title,
+  description = SITE_DESCRIPTION,
+  path,
+  noindex,
+  absoluteTitle,
+  image = OG_IMAGE,
+}: PageMetadataOptions): Metadata {
+  const fullTitle = title ? (absoluteTitle ? title : `${title} | ${SITE_NAME}`) : SITE_TITLE
 
   return {
-    title: title ?? { absolute: SITE_TITLE },
+    title: title && !absoluteTitle ? title : { absolute: fullTitle },
     description,
     alternates: { canonical: path },
     ...(noindex ? { robots: { index: false } } : {}),
@@ -32,13 +43,13 @@ export function pageMetadata({ title, description = SITE_DESCRIPTION, path, noin
       url: path,
       title: fullTitle,
       description,
-      images: [OG_IMAGE],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
       title: fullTitle,
       description,
-      images: [OG_IMAGE],
+      images: [image],
     },
   }
 }

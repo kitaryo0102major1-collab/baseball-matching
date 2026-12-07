@@ -300,6 +300,22 @@ export default async function PostDetailPage({ params }: Props) {
           )}
         </div>
 
+        {/* 試合が決まった対戦募集から、スコア機能の紹介ページへ */}
+        {post.post_type === 'match' && post.status === '決定済み' && (
+          <Link
+            href="/scores"
+            className="flex items-center justify-between gap-3 mt-5 bg-[var(--green-bg)] border border-[var(--green)]/20 rounded-2xl px-5 py-4"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[var(--green)]">この試合のスコアをつける</span>
+              <span className="block text-xs text-[var(--ink-sub)] mt-0.5">登録不要・無料。スマホで1打席ずつ記録できます</span>
+            </span>
+            <span className="shrink-0 text-[var(--green)] font-bold" aria-hidden>
+              →
+            </span>
+          </Link>
+        )}
+
         {team && <PostTeamSection team={team} />}
 
         {/* 連絡先（モバイルのみ） */}

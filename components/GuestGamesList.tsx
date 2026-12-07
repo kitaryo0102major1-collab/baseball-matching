@@ -37,8 +37,13 @@ function StartButton() {
   )
 }
 
+interface Props {
+  // true: 一覧だけを出し、試合がない・読み込み中は何も出さない（/scores の紹介ページ用。ボタンはページ側にある）
+  listOnly?: boolean
+}
+
 // 「この端末で記録した試合」。端末（localStorage）にある試合だけを list_guest_games で取得する
-export default function GuestGamesList() {
+export default function GuestGamesList({ listOnly = false }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' })
 
   useEffect(() => {
@@ -73,6 +78,15 @@ export default function GuestGamesList() {
     }
   }, [])
 
+  if (listOnly && state.status !== 'ready') {
+    // 読み込めなかったときだけ、一覧があるはずだと分かるように短く知らせる
+    return state.status === 'error' ? (
+      <p className="text-sm text-[#A3462B] text-center">
+        この端末の試合を読み込めませんでした。通信状態を確認して、ページを開き直してください。
+      </p>
+    ) : null
+  }
+
   if (state.status === 'loading') {
     return <div className="text-center py-10 text-sm text-[var(--ink-mute)]">読み込み中...</div>
   }
@@ -90,7 +104,7 @@ export default function GuestGamesList() {
 
   return (
     <div className="space-y-4">
-      <StartButton />
+      {!listOnly && <StartButton />}
       <section className="space-y-3">
         <h2 className="text-base font-bold text-[var(--ink)]">この端末で記録した試合</h2>
         <ul className="space-y-3">

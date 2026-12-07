@@ -273,7 +273,7 @@ export default function TopPage() {
               スコアをつける
             </Link>
             <Link href="/scores" className="block text-center text-[13px] font-bold text-[var(--green)] mt-3 py-1">
-              この端末で記録した試合 →
+              スコア機能について・記録した試合 →
             </Link>
           </section>
         </div>

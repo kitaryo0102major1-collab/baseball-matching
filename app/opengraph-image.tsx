@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { loadJapaneseFont } from '@/lib/ogFont'
 
 export const alt = '草野球マッチ | 対戦相手マッチングサービス'
 export const size = { width: 1200, height: 630 }
@@ -7,19 +8,6 @@ export const contentType = 'image/png'
 const GREEN = '#14664A'
 const BG = '#F7F4EC'
 const INK = '#1B1D1A'
-
-async function loadJapaneseFont(text: string) {
-  const cssUrl = `https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;900&text=${encodeURIComponent(text)}`
-  const css = await (await fetch(cssUrl)).text()
-  const blocks = [...css.matchAll(/font-weight:\s*(\d+);[\s\S]*?src: url\(([^)]+)\) format\('(?:opentype|truetype)'\)/g)]
-  const fonts = await Promise.all(
-    blocks.map(async ([, weight, url]) => {
-      const res = await fetch(url)
-      return { weight: Number(weight) as 700 | 900, data: await res.arrayBuffer() }
-    })
-  )
-  return fonts
-}
 
 export default async function OpengraphImage() {
   const headline = '草野球マッチ'

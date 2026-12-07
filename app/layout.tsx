@@ -49,7 +49,10 @@ export default function RootLayout({
         <AfterLoginImportNotice />
         <main className="flex-1">{children}</main>
         <footer className="bg-[var(--bg)] text-[var(--ink-mute)] text-center py-4 text-xs mt-auto space-y-1">
-          <p>
+          <p className="space-x-4">
+            <Link href="/scores" className="hover:text-[var(--green)] underline">
+              無料スコアブックアプリ
+            </Link>
             <Link href="/privacy" className="hover:text-[var(--green)] underline">
               プライバシーポリシー
             </Link>

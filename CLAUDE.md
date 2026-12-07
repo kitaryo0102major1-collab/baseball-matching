@@ -12,13 +12,13 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 
 | パス | 内容 | 主なコンポーネント |
 |---|---|---|
-| `/` | トップ。未ログインは通常のトップ、ログイン中は選択中チームの「チームホーム」（管理チームがなければ登録を促すカード＋通常のトップ）。通常のトップには「スコアをつける（登録不要）」のカード、チームホームには「最近の試合」（直近3試合）と「試合を記録する」「成績を見る」 | `TopPage`、`TeamHome` |
+| `/` | トップ。未ログインは通常のトップ、ログイン中は選択中チームの「チームホーム」（管理チームがなければ登録を促すカード＋通常のトップ）。通常のトップには「スコアをつける（登録不要）」のカード（紹介ページ /scores へのリンク付き）、チームホームには「最近の試合」（直近3試合）と「試合を記録する」「成績を見る」 | `TopPage`、`TeamHome` |
 | `/posts` | 募集一覧。`?type=helper\|member` でタブ切替（なしは対戦相手） | `PostsPage`、`TeamTypePosts` |
-| `/posts/[id]` | 募集詳細・連絡先・公開チャット | `PostApplyCta`、`ChatArea` |
+| `/posts/[id]` | 募集詳細・連絡先・公開チャット。決定済みの対戦募集には「この試合のスコアをつける」（/scores へ） | `PostApplyCta`、`ChatArea` |
 | `/posts/[id]/edit` | 募集の編集 | `PostForm`、`TeamPostForm` |
 | `/posts/new`、`/posts/quick` | 対戦相手の募集（くわしく／かんたん。登録不要） | `PostForm`、`QuickPostPage` |
 | `/posts/new/helper`、`/posts/new/member` | 助っ人・メンバーの募集（登録チームのみ） | `TeamPostGate`、`TeamPostForm` |
-| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール | `TeamFilters` |
+| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード） | `TeamFilters` |
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
 | `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待 | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
@@ -27,7 +27,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/scores/[id]` | ゲストの試合のスコアページ。誰でも見られる（noindex）。編集用トークンがある端末だけ編集・確定でき、ない人には編集のボタンを出さない。下部に「スコアをつける」。チームに取り込まれた試合は、成績公開なら今までどおり表示、非公開なら「この試合はチームに取り込まれました」だけ | `GuestScorePage`、`ScoreSheet` |
 | `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力。攻撃と守備（「投手ごとの合計」は相手の回の得点、「相手も1打席ずつ」は攻撃と同じ流れ）、打席の間のプレー、直前の操作の取り消し、3アウトでの攻守交代、投手成績（シート）、試合終了（予定の回・サヨナラ・最終回の裏不要・時間切れ・コールド）と延長、「お疲れさまでした」画面。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput`、`PitchingSheet`、`GameOverPanel` |
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
-| `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
+| `/scores` | スコア機能の紹介ページ（静的・index）。見出しと「スコアをつける」→ この端末で記録した試合（あるときだけ。`GuestGamesList listOnly`）→ 画面のイメージ（`public/images/scores/` のスクショ。架空のデータで実際の部品を表示して撮ったもの）→ 3ステップ → できること（ゲストとチーム登録の比較）→ よくある質問 → もう一度ボタン。文言とよくある質問は `lib/scoresIntro.ts` で、構造化データ（WebApplication と FAQPage）も同じものから作る。OGP 画像は `/og/scores`（`app/og/scores/route.tsx`、ビルド時に作る）。フッターからもリンク | `GuestGamesList` |
 | `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token`。この端末で記録した試合があれば、作成画面の上に「チーム登録すると、2試合分の通算成績が見られます」（閉じたら `hide_second_game_team_promo`） | `GuestGameCreate`、`GuestSecondGamePromo`、`GuestGameEditor`、`GuestEditLink` |
 | `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。入口はマイページとチームホームの「成績」 | `TeamStatsView` |
 | `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
@@ -58,7 +58,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `likes.ts`: 「気になる」の数と押した状態のクライアント側ストア。`LikeButton` が使い、同じタイミングで表示されたボタンの分を `get_post_like_counts` 1回（200件ごと）でまとめて取得する。押したときは見た目をすぐ変え、失敗したら戻す
 - `postRules.ts` の `isPostOpen()`: 受付中か（気になるを押せるか）の判定
 - `visitor.ts`: 端末ごとのランダムID（localStorage の `visitor_id`）。`getVisitorId()` は読むだけ、`getOrCreateVisitorId()` はなければ作って保存する。localStorage が使えないときはどちらも null を返すので、呼び出し側は記録を省く
-- `seo.ts`: `pageMetadata()`。canonical と OG を毎回まとめて指定する（子の `openGraph` は親を丸ごと置き換えるため）
+- `seo.ts`: `pageMetadata()`。canonical と OG を毎回まとめて指定する（子の `openGraph` は親を丸ごと置き換えるため）。`absoluteTitle` で「| 草野球マッチ」を付けずにそのまま使い、`image` でページ専用の OGP 画像にする
+- `ogFont.ts`: OGP 画像用の日本語フォントの読み込み `loadJapaneseFont()`
 - `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
   - `notation.ts`: `plateNotation()` 打席の短い表記（「右安」「遊ゴ」「三振」「四球」「左本」「左２」「中飛」「遊失」など。位置は打球方向、なければ守備者の並びの最初）
@@ -223,7 +224,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - runner_events の reason: 打者の動きは安打・凡打が「打球」、四死球が「四死球」、三振・振り逃げが「その他」、失策出塁は「失策」、野選は「野選」、妨害は「妨害」
 - 打順の保存: チームは消した行を delete してから残りを upsert、ゲストは `save_guest_game` で丸ごと入れ替え（`created_at` は送った値が残る）
 - `games.opponent_lineup`（text[]）: 相手の打順の名前。打順番号 = 位置 + 1、名前は任意で末尾の空欄は保存しない。守備を「相手も1打席ずつ」で記録する試合だけで使う
-- `/scores` 以下はすべて noindex で、sitemap からも外している（`next-sitemap.config.js` の exclude。紹介ページにしたら `/scores` だけ外す）
+- `/scores`（紹介ページ）だけ index で sitemap に載せる。`/scores/` の下（試合・作成・編集・入力・打順）は noindex で sitemap から外している（`next-sitemap.config.js` の exclude。`/og/*` の OGP 画像も外す）
 - 名簿画面（`/mypage/players`）は `game_lineups(count)` と `player_season_imports(count)` で記録の有無を取り、記録がない選手にだけ削除ボタンを出す（過去データを取り込んだ選手も、削除すると取り込み分が消えるので削除させない）。表示名は必須で、本名と同じなら保存前に公開されることを確認する
 
 ゲストの試合の関数（すべて security definer。`p_token` は編集用トークンの平文で、DB には SHA-256 のハッシュだけ保存）:
