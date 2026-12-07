@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { guideMetadata } from '@/lib/scorebookGuide'
-import GuideArticle, { Box, Check, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
+import GuideArticle, { Box, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
 
 // スコアブックの書き方ガイド: 打点と犠打・犠飛の判定（静的ページ。公開前の下書きなので noindex）
 export const metadata = guideMetadata('rbi-sacrifice')
@@ -54,7 +54,7 @@ export default function RbiSacrificePage() {
           head={['場面', '打点']}
           rows={[
             ['併殺打（打者がゴロを打って併殺になった）の間に生還', '付かない'],
-            [<>併殺になるはずの一塁への送球を、一塁手が落とした（失策）間に生還<Check /></>, '付かない'],
+            [<>併殺になるはずの一塁への送球を、一塁手が落とした（失策）間に生還</>, '付かない'],
             ['失策がなければ返れなかった走者の生還', '付かない'],
             ['暴投・捕逸・ボーク・盗塁・牽制の悪送球などで生還', '付かない（打撃と関係ないため）'],
           ]}
@@ -71,8 +71,7 @@ export default function RbiSacrificePage() {
             ショートが捕って二塁へ送り一塁走者はアウト、一塁への送球は間に合わず打者はセーフ。併殺は完成していないので、三塁走者の得点は打者の打点です。打者は打数1・安打0（スコアブックでは6-4のように書き、打者は一塁に残る）。
           </p>
           <p>
-            一塁への送球を一塁手が落として併殺を取り損ねたのなら、打点は付きません
-            <Check />。
+            一塁への送球を一塁手が落として併殺を取り損ねたのなら、打点は付きません。
           </p>
         </Box>
 
@@ -142,7 +141,7 @@ export default function RbiSacrificePage() {
         <Box title="例: 犠飛になる・ならない">
           <p>1死三塁でレフトフライ、三塁走者がタッチアップで生還 → 犠飛・打点1・打数0。</p>
           <p>1死二塁でライトフライ、二塁走者がタッチアップで三塁へ → 犠飛ではない（走者が返っていない）。打数1。</p>
-          <p>1死三塁でショートが内野で捕ったフライで生還 → 外野手（外野まで下がった内野手）が捕っていないので犠飛ではない。打点は付き、打数1<Check />。</p>
+          <p>1死三塁でショートが内野で捕ったフライで生還 → 外野手（外野まで下がった内野手）が捕っていないので犠飛ではない。打点は付き、打数1。</p>
         </Box>
       </GuideSection>
 

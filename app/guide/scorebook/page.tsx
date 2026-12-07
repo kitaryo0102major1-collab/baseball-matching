@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { guideMetadata } from '@/lib/scorebookGuide'
-import GuideArticle, { Box, Check, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
+import GuideArticle, { Box, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
 import { FieldPositionsDiagram, InningExampleDiagram, ScoreBoxDiagram } from '@/components/guide/GuideDiagrams'
 
 // スコアブックの書き方ガイド: 入門（静的ページ。公開前の下書きなので noindex）
@@ -33,8 +33,7 @@ export default function ScorebookIntroPage() {
           <li>どの回にどうやって点が入ったか（試合の振り返り）</li>
         </ul>
         <p>
-          書き方には<strong>早稲田式・慶応式</strong>などの流派があり、記号の形や書く場所が少しずつ違います。市販のスコアブックの多くは早稲田式です
-          <Check />。このガイドでは、どの流派でも共通の考え方を中心に説明し、違うところは「流派によって違う」と書いています。チームですでに使っている書き方があれば、そちらに合わせて大丈夫です。
+          書き方には<strong>早稲田式・慶応式</strong>などの流派があり、記号の形や書く場所が少しずつ違います。市販のスコアブックの多くは早稲田式です。このガイドでは、どの流派でも共通の考え方を中心に説明し、違うところは「流派によって違う」と書いています。チームですでに使っている書き方があれば、そちらに合わせて大丈夫です。
         </p>
         <p>
           判定（打点が付くか、自責点になるかなど）は、日本の野球のルールブックである<strong>公認野球規則</strong>の「記録に関する規則」に従います。流派で変わるのは書き方だけで、判定は変わりません。
@@ -43,8 +42,7 @@ export default function ScorebookIntroPage() {
 
       <GuideSection id="box" title="スコアブックの見方（1マスの使い方）">
         <p>
-          1つのマスが1打席です。マスの中を野球場のダイヤモンドに見立てて、打者が一塁・二塁・三塁・本塁と進んだことを書き込んでいきます。早稲田式では、マスの右下が一塁、右上が二塁、左上が三塁、左下が本塁にあたります
-          <Check />。
+          1つのマスが1打席です。マスの中を野球場のダイヤモンドに見立てて、打者が一塁・二塁・三塁・本塁と進んだことを書き込んでいきます。早稲田式では、マスの右下が一塁、右上が二塁、左上が三塁、左下が本塁にあたります。
         </p>
         <ScoreBoxDiagram />
         <ul className="list-disc pl-5 space-y-1">
@@ -89,8 +87,7 @@ export default function ScorebookIntroPage() {
 
         <H3>3. 走者が進んだら、理由を書く</H3>
         <p>
-          塁にいる走者が次の打者のヒットなどで進んだら、その走者のマスの「進んだ塁」のところに、進ませた打者の<strong>打順の番号</strong>を書くのが一般的です
-          <Check />。盗塁なら「S」、暴投なら「WP」のように、打者以外の理由で進んだときはその記号を書きます。
+          塁にいる走者が次の打者のヒットなどで進んだら、その走者のマスの「進んだ塁」のところに、進ませた打者の<strong>打順の番号</strong>を書くのが一般的です。盗塁なら「S」、暴投なら「WP」のように、打者以外の理由で進んだときはその記号を書きます。
         </p>
 
         <H3>4. アウトになったらアウトカウントを書く</H3>
@@ -100,9 +97,7 @@ export default function ScorebookIntroPage() {
 
         <H3>5. 回の終わりにまとめる</H3>
         <p>
-          3アウトになったら、最後の打者のマスの右下に斜線を引くなどして回の区切りを付け
-          <Check />
-          、その回の得点・安打・残塁（塁に残った走者の数）を下の欄に書きます。
+          3アウトになったら、最後の打者のマスの右下に斜線を引くなどして回の区切りを付け、その回の得点・安打・残塁（塁に残った走者の数）を下の欄に書きます。
         </p>
       </GuideSection>
 
@@ -127,8 +122,7 @@ export default function ScorebookIntroPage() {
           </p>
         </Box>
         <p>
-          右中間のように外野手の間を抜けた打球は、どちらの番号を書くか流派やチームで決め方が違います（「89」のように2つ書くこともあります）
-          <Check />。
+          右中間のように外野手の間を抜けた打球は、どちらの番号を書くか流派やチームで決め方が違います（「89」のように2つ書くこともあります）。
         </p>
       </GuideSection>
 
@@ -178,8 +172,7 @@ export default function ScorebookIntroPage() {
         </p>
         <H3>代打・代走などの交代</H3>
         <p>
-          交代した選手は、元の選手の下の段に名前を書き、交代したマスの境目に線を引いて分かるようにします。線の形（縦線・波線など）は流派によって違います
-          <Check />。
+          交代した選手は、元の選手の下の段に名前を書き、交代したマスの境目に線を引いて分かるようにします。線の形（縦線・波線など）は流派によって違います。
         </p>
         <H3>犠牲バント・犠牲フライ</H3>
         <p>

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { guideMetadata } from '@/lib/scorebookGuide'
-import GuideArticle, { Box, Check, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
+import GuideArticle, { Box, GuideSection, GuideTable, H3 } from '@/components/guide/GuideArticle'
 
 // スコアブックの書き方ガイド: 自責点の判定（静的ページ。公開前の下書きなので noindex）
 export const metadata = guideMetadata('earned-runs')
@@ -124,16 +124,14 @@ export default function EarnedRunsPage() {
 
         <H3>エラーのあとに交代したとき</H3>
         <p>
-          代わった投手は、前の投手のときに失策でアウトにできなかった分を引き継ぎません。そのため、<strong>投手個人の自責点とチームの自責点が違う</strong>ことがあります
-          <Check />。
+          代わった投手は、前の投手のときに失策でアウトにできなかった分を引き継ぎません。そのため、<strong>投手個人の自責点とチームの自責点が違う</strong>ことがあります。
         </p>
         <Box title="例: 2死からエラー、交代後に本塁打">
           <p>
             投手Aのとき2死走者なしから失策で打者が出塁。ここでAが降板し、投手Bが次の打者に2ランホームランを打たれる。
           </p>
           <p>
-            エラーの走者の1点はAの失点で自責点なし。本塁打の打者の1点はBの失点で、Bにとっては自分が2死から出した走者なのでBの自責点になります。一方、チーム全体で見るとエラーがなければ3アウトだったので、チームの自責点は0です
-            <Check />。
+            エラーの走者の1点はAの失点で自責点なし。本塁打の打者の1点はBの失点で、Bにとっては自分が2死から出した走者なのでBの自責点になります。一方、チーム全体で見るとエラーがなければ3アウトだったので、チームの自責点は0です。
           </p>
         </Box>
       </GuideSection>
