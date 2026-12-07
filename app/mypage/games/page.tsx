@@ -7,6 +7,7 @@ import { gameDateLabel, gameResult, gameScore, seasonLabel, seasonRange, seasonY
 import type { Game } from '@/lib/types'
 import TeamSwitcher from '@/components/TeamSwitcher'
 import { GameStatusBadge } from '@/components/GameInfoSummary'
+import ImportableGamesBanner from '@/components/ImportableGamesBanner'
 
 export const metadata = pageMetadata({ title: '試合一覧', path: '/mypage/games', noindex: true })
 
@@ -84,6 +85,8 @@ export default async function TeamGamesPage({ searchParams }: Props) {
         <h1 className="text-xl font-black text-[var(--ink)] mt-3">試合</h1>
         <p className="text-sm text-[var(--ink-sub)] mt-1 break-words">{team.name}</p>
       </div>
+
+      <ImportableGamesBanner />
 
       <TeamSwitcher teams={teams} selectedId={team.id} />
 

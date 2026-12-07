@@ -23,7 +23,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待 | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
 | `/mypage/games/[id]` | チームの試合のスコアページ（下の「スコアページ」）と、試合情報の編集・削除 | `TeamScoreSheet`、`ScoreSheet`（共通）、`TeamGameManager` |
-| `/scores/[id]` | ゲストの試合のスコアページ。誰でも見られる（noindex）。編集用トークンがある端末だけ編集・確定でき、ない人には編集のボタンを出さない。下部に「スコアをつける」 | `GuestScorePage`、`ScoreSheet` |
+| `/mypage/games/import` | この端末のゲストの試合を選択中のチームに取り込む（試合を選ぶ → 打順の名前を名簿に対応づける → 取り込み → 結果）。下の「ゲストの試合の取り込み」 | `GuestGameImporter` |
+| `/scores/[id]` | ゲストの試合のスコアページ。誰でも見られる（noindex）。編集用トークンがある端末だけ編集・確定でき、ない人には編集のボタンを出さない。下部に「スコアをつける」。チームに取り込まれた試合は、成績公開なら今までどおり表示、非公開なら「この試合はチームに取り込まれました」だけ | `GuestScorePage`、`ScoreSheet` |
 | `/mypage/games/[id]/input`、`/scores/[id]/input` | 打席の入力。攻撃と守備（「投手ごとの合計」は相手の回の得点、「相手も1打席ずつ」は攻撃と同じ流れ）、打席の間のプレー、直前の操作の取り消し、3アウトでの攻守交代、投手成績（シート）、試合終了（予定の回・サヨナラ・最終回の裏不要・時間切れ・コールド）と延長、「お疲れさまでした」画面。電波がなくても入力を続けられる（下の「試合の記録の端末保存と送信」） | `ScoreInput`（共通）、`TeamScoreInput`、`GuestScoreInput`、`PitchingSheet`、`GameOverPanel` |
 | `/mypage/games/[id]/lineup`、`/scores/[id]/lineup` | 打順と交代（スタメン・交代の記録と取り消し・相手の打順）。打席入力はまだない | `LineupEditor`（共通）、`TeamLineup`、`GuestLineup` |
 | `/scores` | ゲストの「この端末で記録した試合」（後のタスクで紹介ページにし、一覧は部品のまま下部に置く） | `GuestGamesList` |
@@ -75,6 +76,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順・相手の回の得点・予定イニング・終わり方・投手ごとの合計）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進め、予定イニングも合わせる。`recordsFromServer()` はサーバーから読んだ行から記録の形を作る
 - `recordSenders.ts`: 記録をまとめて送る。チームは `sendTeamRecords()`（端末にない行を delete、ある行を upsert（pitching_summaries を含む）、最後に games の opponent_lineup・opponent_innings・scheduled_innings・end_reason を更新して updated_at を進める）、ゲストは `sendGuestRecords()`（save_guest_game）
 - `useGuestGame.ts`: ゲストの試合をトークンを確かめてから読むフック、`saveScoreGame()`（変えた項目だけ渡し、ほかの子の行は読んだものを送り返す）
+- `guestImport.ts`: ゲストの試合の取り込みの共通処理。`listImportableGames()` この端末にトークンがあり、まだ取り込まれていない試合（端末にトークンがなければ通信しない。`pending` は送信待ちの記録があるか）、`isImportedGame()`、打順の名前の比較用 `normalizeName()`
+- `loginNotice.ts`: ログイン直後の印の Cookie 名（`just_logged_in`。サーバーとブラウザの両方から読むので単独のファイル）
 - `guestGames.ts`: ゲストの試合の編集用トークンを試合IDとセットで localStorage（`guest_games`）に保存する。読み書きは try/catch で、使えないときは空として扱う。`guestEditUrl()` は編集用リンク（トークンは # の後ろでサーバーに送らない）
 - `players.ts`: 選手名簿の定数と表示（守備位置 `FIELD_POSITIONS`、投打の選択肢、`handednessLabel()`、背番号順の `comparePlayers()`）
 - `types.ts`、`prefectures.ts`: 型と定数（移動できる範囲の選択肢は `TRAVEL_RANGES`）
@@ -233,6 +236,14 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `list_guest_games(p_game_ids[])`: 端末に保存した試合の一覧（最大50件）。得点も返す。取り込み済みは `imported = true` だけ
 - `import_guest_game(p_game_id, p_token, p_team_id, p_player_map jsonb)`: チームへの取り込み（ログイン必須・管理者のみ）。`p_player_map` は `{ "<game_lineups.id>": "<players.id>" }` で全員分。名簿にない選手は先に `players` に追加しておく。取り込むとトークンは使えなくなる
 - `purge_stale_guest_games()`: pg_cron で毎月3日 03:00（日本時間）に実行。チームに取り込まれず1年更新のないゲストの試合を削除
+
+ゲストの試合の取り込み（`/mypage/games/import`、`GuestGameImporter`）:
+
+- 対象はこの端末に編集用トークンがある（作った・編集用リンクで開いた）、まだ取り込まれていない試合。送信待ちの記録（`hasPendingDraft()`）がある試合は、送信が終わるまで選べない
+- 案内「この端末に取り込める試合が◯件あります」（`ImportableGamesBanner`）はチームホームと `/mypage/games` の上部。ログイン直後は `/auth/callback` が `just_logged_in` の Cookie（5分）を付け、`AfterLoginImportNotice`（`app/layout.tsx`）が1回だけ閉じられる案内を出す（管理チームがあるときだけ。チームホーム・試合一覧では出さない）
+- 打順の名前は試合ごとに名前でまとめ、「名簿から選ぶ／名簿に新しく追加／助っ人として名簿に追加」を選ぶ。初期値は表示名か本名が同じ選手（在籍中を先）、なければ新しく追加。新しく追加する選手は投打（`guest_bats`、`guest_throws`）を引き継ぎ、複数の試合で同じ名前・同じ種類なら1人だけ追加する
+- 1試合ずつ、トークンを確かめる → 必要な選手を名簿に追加 → `import_guest_game`。失敗した試合は理由を出し、その試合のために追加した選手は消す（取り込めた試合はそのまま）。成功したら端末のトークン（`removeGuestGame()`）と記録（`clearDraft()`）を消す
+- 取り込み先のチームが `stats_public = false` なら、取り込み前に「閲覧用リンクはチームの管理者以外見られなくなります」と出す
 
 新しいテーブルは API に自動では公開されないので、マイグレーションで `grant` を明示している（スコアのテーブルを足すときも同じ）。
 

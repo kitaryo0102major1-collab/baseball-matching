@@ -5,6 +5,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo'
 import './globals.css'
 import Header from '@/components/Header'
 import BottomTabBar from '@/components/BottomTabBar'
+import AfterLoginImportNotice from '@/components/AfterLoginImportNotice'
 
 const zenKaku = Zen_Kaku_Gothic_New({
   weight: ['400', '500', '700', '900'],
@@ -44,6 +45,8 @@ export default function RootLayout({
       <body className={`${zenKaku.className} min-h-full flex flex-col`}>
         <script dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
         <Header />
+        {/* ログイン直後だけ（取り込めるゲストの試合があれば）案内を出す */}
+        <AfterLoginImportNotice />
         <main className="flex-1">{children}</main>
         <footer className="bg-[var(--bg)] text-[var(--ink-mute)] text-center py-4 text-xs mt-auto space-y-1">
           <p>

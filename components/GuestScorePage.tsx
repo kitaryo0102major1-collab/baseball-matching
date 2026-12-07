@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { recordsFromServer, type PitchingDecisionRow, type PitchingSummaryRow } from '@/lib/gameRecords'
+import { isImportedGame } from '@/lib/guestImport'
 import { toLineupRow } from '@/lib/lineup'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
 import { fetchScoreGame, useGuestGame, type ScoreGame } from '@/lib/useGuestGame'
@@ -44,16 +45,22 @@ function Editable({ gameId, token, data }: { gameId: string; token: string; data
 // 閲覧だけ（編集のボタンは出さない）。チームに取り込まれた試合も、成績を公開していれば見られる
 function ReadOnly({ gameId }: { gameId: string }) {
   const [data, setData] = useState<ScoreGame | null | undefined>(undefined)
+  const [imported, setImported] = useState(false)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     fetchScoreGame(gameId)
-      .then((d) => setData(d))
+      .then(async (d) => {
+        // 読めないとき、成績を公開していないチームに取り込まれた試合なら、そのことだけを出す
+        if (d === null) setImported(await isImportedGame(gameId))
+        setData(d)
+      })
       .catch(() => setFailed(true))
   }, [gameId])
 
   if (failed) return <p className="text-sm text-[var(--ink-sub)] text-center py-10">読み込めませんでした。通信状態を確認して、ページを開き直してください。</p>
   if (data === undefined) return <div className="text-center py-16 text-sm text-[var(--ink-mute)]">読み込み中...</div>
+  if (data === null && imported) return <p className="text-sm text-[var(--ink-sub)] text-center py-10">この試合はチームに取り込まれました</p>
   if (data === null) return <p className="text-sm text-[var(--ink-sub)] text-center py-10">試合が見つかりません。削除されたか、非公開の可能性があります。</p>
 
   const lineups = data.lineups as (Record<string, unknown> & { id: string; name?: string | null })[]

@@ -16,6 +16,7 @@ import type { Game } from '@/lib/types'
 import { GameStatusBadge } from './GameInfoSummary'
 import LevelBadge from './LevelBadge'
 import PostCard from './PostCard'
+import ImportableGamesBanner from './ImportableGamesBanner'
 import PostMethodSheet from './PostMethodSheet'
 import { PostStats, VIEW_COUNT_NOTE } from './PostStats'
 import TeamAvatar from './TeamAvatar'
@@ -148,6 +149,9 @@ function TeamHomeContent({
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-5">
+      {/* この端末にゲストで記録した試合があれば、取り込みの案内 */}
+      <ImportableGamesBanner />
+
       {/* 1. チーム */}
       <section className={CARD_CLASS}>
         <div className="flex items-center gap-4">

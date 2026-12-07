@@ -95,6 +95,15 @@ export function hasPendingDraft(gameId: string) {
   return (readDraft(gameId)?.pending ?? 0) > 0
 }
 
+// 端末の記録を消す（ゲストの試合をチームに取り込んだあと。送っていない記録がないときだけ呼ぶ）
+export function clearDraft(gameId: string) {
+  try {
+    window.localStorage.removeItem(KEY(gameId))
+  } catch {
+    // 消せなくても、取り込んだ試合はチームの画面ではサーバーの記録で開く
+  }
+}
+
 export type SendResult = { updatedAt: string; conflict: boolean }
 export type Sender = (records: GameRecords, expectedUpdatedAt: string | null) => Promise<SendResult>
 
