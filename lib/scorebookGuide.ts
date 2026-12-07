@@ -2,8 +2,8 @@ import type { StatToolId } from './statTools'
 import { pageMetadata } from './seo'
 
 // スコアブックの書き方ガイド（/guide/scorebook 以下）の記事の一覧。並び順が「前の記事・次の記事」の順
-// 公開前の下書き: GUIDE_DRAFT が true の間は noindex（sitemap からも next-sitemap.config.js で外している）
-export const GUIDE_DRAFT = true
+// GUIDE_DRAFT を true にすると noindex（下書きに戻すときは next-sitemap.config.js の exclude にも /guide を足す）
+export const GUIDE_DRAFT = false
 
 // 構造化データ（Article）の日付。公開するときと内容を直したときに更新する
 export const GUIDE_PUBLISHED = '2026-12-07'
@@ -83,5 +83,5 @@ export function guideArticle(id: GuideArticleId): GuideArticleMeta {
 // 記事ページの metadata（下書きの間は noindex）
 export function guideMetadata(id: GuideArticleId) {
   const a = guideArticle(id)
-  return pageMetadata({ title: a.title, absoluteTitle: true, description: a.description, path: a.path, noindex: GUIDE_DRAFT })
+  return pageMetadata({ title: a.title, absoluteTitle: true, description: a.description, path: a.path, noindex: GUIDE_DRAFT, image: '/og/guide' })
 }

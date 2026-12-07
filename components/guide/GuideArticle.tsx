@@ -45,7 +45,7 @@ export default function GuideArticle({
       inLanguage: 'ja',
       datePublished: GUIDE_PUBLISHED,
       dateModified: GUIDE_MODIFIED,
-      image: `${SITE_URL}/opengraph-image`,
+      image: `${SITE_URL}/og/guide`,
       author: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
       publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
       isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },

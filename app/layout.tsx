@@ -56,6 +56,9 @@ export default function RootLayout({
             <Link href="/tools" className="hover:text-[var(--green)] underline">
               成績の計算ツール
             </Link>
+            <Link href="/guide/scorebook" className="hover:text-[var(--green)] underline">
+              スコアブックの書き方
+            </Link>
             <Link href="/privacy" className="hover:text-[var(--green)] underline">
               プライバシーポリシー
             </Link>

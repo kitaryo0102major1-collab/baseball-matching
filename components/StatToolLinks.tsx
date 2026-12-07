@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import type { StatToolId } from '@/lib/statTools'
 import { STAT_TOOL_PAGES } from '@/lib/statToolPages'
+import { GUIDE_ARTICLES } from '@/lib/scorebookGuide'
 
-// 計算ツールのページ下部: ほかのツールへのリンク（current があるとき）とスコア機能の案内
+// 計算ツールのページ下部: ほかのツールへのリンク（current があるとき）、スコアブックの書き方ガイド、スコア機能の案内
 export default function StatToolLinks({ current }: { current?: StatToolId }) {
   const others = STAT_TOOL_PAGES.filter((p) => p.id !== current)
+  // ガイドは入門と、このツールに関係する記事
+  const guides = GUIDE_ARTICLES.filter((a) => a.id === 'intro' || (current !== undefined && a.tools.includes(current)))
   return (
     <div className="space-y-8">
       {current && (
@@ -28,6 +31,19 @@ export default function StatToolLinks({ current }: { current?: StatToolId }) {
         </Link>
       </section>
       )}
+
+      <section className="space-y-2">
+        <h2 className="text-base font-black text-[var(--ink)]">スコアブックの書き方</h2>
+        <ul className="space-y-1.5 text-sm">
+          {guides.map((a) => (
+            <li key={a.id}>
+              <Link href={a.path} className="text-[var(--green)] font-bold underline">
+                {a.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="bg-[var(--green-bg)] border border-[var(--green)]/20 rounded-2xl p-4 space-y-3">
         <h2 className="text-base font-black text-[var(--ink)]">全試合の成績を自動で計算するなら</h2>

@@ -32,8 +32,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。入口はマイページとチームホームの「成績」 | `TeamStatsView` |
 | `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
 | `/tools` | 成績の計算ツールの一覧（静的・index）。構造化データは BreadcrumbList と ItemList。OGP 画像は `/og/tools`（全ツール共通、`app/og/tools/route.tsx`）。フッターと /scores からリンク | `StatToolLinks` |
-| `/tools/[tool]` | 計算ツール（`batting-average`・`on-base`・`slugging`・`ops`・`era`・`whip`。`generateStaticParams` で静的に作り、ほかは404）。入力するとその場で計算（`StatCalculator` だけがクライアント）、計算式・計算例・よくある疑問（本文のみ、FAQPage は付けない）、ほかのツールと /scores への案内。構造化データは WebApplication と BreadcrumbList。文言は `lib/statToolPages.ts` | `StatCalculator`、`StatToolLinks`、`Breadcrumbs` |
-| `/guide/scorebook`、`/guide/scorebook/symbols`・`earned-runs`・`rbi-sacrifice` | スコアブックの書き方ガイド（入門・記号一覧・自責点・打点と犠打犠飛）。静的ページ。**公開前の下書き**: `lib/scorebookGuide.ts` の `GUIDE_DRAFT` で noindex、sitemap は `next-sitemap.config.js` の exclude で外している、フッターなどからのリンクはまだない（公開時にこの3つを切り替える）。記事の枠 `GuideArticle`（目次・スコア機能の案内・関連する計算ツール・前後の記事・構造化データ Article と BreadcrumbList）、図は `GuideDiagrams`。本文の【要確認】は `<Check />`（確認が済んだら消す） | `components/guide/*` |
+| `/tools/[tool]` | 計算ツール（`batting-average`・`on-base`・`slugging`・`ops`・`era`・`whip`。`generateStaticParams` で静的に作り、ほかは404）。入力するとその場で計算（`StatCalculator` だけがクライアント）、計算式・計算例・よくある疑問（本文のみ、FAQPage は付けない）、ほかのツール・スコアブックの書き方ガイド・/scores への案内。構造化データは WebApplication と BreadcrumbList。文言は `lib/statToolPages.ts` | `StatCalculator`、`StatToolLinks`、`Breadcrumbs` |
+| `/guide/scorebook`、`/guide/scorebook/symbols`・`earned-runs`・`rbi-sacrifice` | スコアブックの書き方ガイド（入門・記号一覧・自責点・打点と犠打犠飛）。静的ページ・index（`lib/scorebookGuide.ts` の `GUIDE_DRAFT` を true にすると noindex）。OGP 画像は `/og/guide`（4記事共通、`app/og/guide/route.tsx`）。フッター・/scores・/tools（`StatToolLinks` が入門とそのツールに関係する記事）からリンク。記事の枠 `GuideArticle`（目次・スコア機能の案内・関連する計算ツール・前後の記事・構造化データ Article と BreadcrumbList）、図は `GuideDiagrams`。本文の【要確認】は `<Check />`（確認が済んだら消す） | `components/guide/*` |
 | `/invite/[token]` | チーム招待の受諾 | `AcceptInviteButton` |
 | `/login`、`/auth/callback` | Google ログイン | `GoogleLoginButton` |
 | `/privacy` | プライバシーポリシー | |
@@ -77,7 +77,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
   - `pitching.ts`: `computePitchingLines()` 「相手も1打席ずつ」の試合の投手成績を打席の記録から計算（アウトはその時の投手、失点は走者を塁に出した投手）。`inningsLabel()`「5 1/3」、`pitchersInOrder()` 投手として出た人（登板順）
 - `statFormulas.ts`: 成績の計算式（打率・出塁率・塁打・長打率・OPS・防御率・WHIP）と表示 `formatRate()`・`formatEra()`。`stats.ts` と計算ツールで共通。ほかのファイルを import しない（ツールのページを軽く保つため）
 - `statTools.ts`: 計算ツールの入力項目・計算例・`computeTool()`（`statFormulas.ts` の式を使う）と、投球回の入力 `parseInnings()`（「5回1/3」「5 1/3」「5.1」→ アウト数）。`statToolPages.ts` は各ページの文言
-- `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の日付、`guideMetadata()`
+- `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の公開日と更新日（内容を直したら `GUIDE_MODIFIED` を更新）、`guideMetadata()`
 - `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率は `innings_per_game` で換算、勝率は引き分けを除く。出塁率・長打率・OPS・WHIP も出す（画面にはまだ出していない）。式は `statFormulas.ts`）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
 - `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順・相手の回の得点・予定イニング・終わり方・投手ごとの合計）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進め、予定イニングも合わせる。`recordsFromServer()` はサーバーから読んだ行から記録の形を作る

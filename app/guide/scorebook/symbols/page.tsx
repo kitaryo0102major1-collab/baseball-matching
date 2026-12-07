@@ -19,7 +19,7 @@ const toc = [
 
 const HEAD = ['記録', '略号の例', '短い表記の例', 'メモ']
 
-// 記号を「書き方の一例」として示した表の下に1回添える
+// 記号を「書き方の一例」として示した最初の表の上に1回だけ置く
 function SymbolNote() {
   return <p className="text-xs text-[var(--ink-mute)]">記号や略号はスコアブックや流派によって違います。お使いのスコアブックの説明に合わせてください。</p>
 }
@@ -69,6 +69,7 @@ export default function ScorebookSymbolsPage() {
       </GuideSection>
 
       <GuideSection id="hits" title="安打">
+        <SymbolNote />
         <GuideTable
           head={HEAD}
           rows={[
@@ -82,7 +83,6 @@ export default function ScorebookSymbolsPage() {
         <p>
           手書きのスコアブックでは、安打を専用の記号で書くこともあります（書き方の一例: 線の数や形で単打・二塁打を区別する）。
         </p>
-        <SymbolNote />
         <Box title="ヒットかエラーか迷ったら">
           <p>「普通の守備でアウトにできた打球」をはじいたり、悪送球したりして打者が生きたら失策です。普通に守ってもセーフだったと思えば安打です。公認野球規則でも、安打か失策か迷ったときは打者に有利に（安打に）判断するとされています。</p>
         </Box>
@@ -103,7 +103,6 @@ export default function ScorebookSymbolsPage() {
             ['併殺', 'DP（例: 6-4-3）', '遊併', 'アウトにした順に番号を並べる'],
           ]}
         />
-        <SymbolNote />
       </GuideSection>
 
       <GuideSection id="walks" title="四球・死球・妨害">
@@ -117,7 +116,6 @@ export default function ScorebookSymbolsPage() {
             ['走塁妨害', '書き方の一例: OB', '走妨', '打者が走塁妨害で一塁に生きたとき'],
           ]}
         />
-        <SymbolNote />
       </GuideSection>
 
       <GuideSection id="sacrifice" title="犠打・犠飛">
@@ -128,7 +126,6 @@ export default function ScorebookSymbolsPage() {
             ['犠飛（犠牲フライ）', 'SF（例: SF8）', '中犠飛', '走者が生還したときだけ。打点が付く'],
           ]}
         />
-        <SymbolNote />
         <p>犠打と犠飛はどちらも打数に入りません。付く・付かないの判定は「打点と犠打・犠飛の判定」で説明しています。</p>
       </GuideSection>
 
@@ -158,7 +155,6 @@ export default function ScorebookSymbolsPage() {
             ['次の打者で進塁', '打者の打順の番号', '例: 4番のヒットで進んだら「4」'],
           ]}
         />
-        <SymbolNote />
       </GuideSection>
 
       <GuideSection id="others" title="そのほかの印">
