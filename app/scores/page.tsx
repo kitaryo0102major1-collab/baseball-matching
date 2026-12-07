@@ -200,6 +200,22 @@ export default function ScoresPage() {
         </div>
       </section>
 
+      {/* 成績の計算ツールへ */}
+      <section className="max-w-md mx-auto">
+        <Link
+          href="/tools"
+          className="flex items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--line)] rounded-2xl px-4 py-3.5 hover:border-[var(--green)]/50 transition-colors"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-[var(--ink)]">1人分の成績だけ計算したいときは</span>
+            <span className="block text-xs text-[var(--ink-sub)] mt-0.5">打率・出塁率・OPS・防御率（7回/9回）・WHIP の計算ツール</span>
+          </span>
+          <span className="shrink-0 text-[var(--green)]" aria-hidden>
+            ›
+          </span>
+        </Link>
+      </section>
+
       {/* 7. 最後にもう一度 */}
       <section className="max-w-md mx-auto text-center space-y-3 pb-4">
         <p className="text-base font-bold text-[var(--ink)]">次の試合は、スマホでスコアをつけよう</p>

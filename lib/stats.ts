@@ -12,6 +12,16 @@ import { computePitchingLines } from './scoring/pitching'
 import { computeScore, type ScoringGame } from './scoring/state'
 import type { PaResult, PlateAppearance, RunnerEvent } from './scoring/types'
 import type { GameType } from './types'
+import {
+  battingAverage,
+  earnedRunAverage,
+  onBasePercentage,
+  onBasePlusSlugging,
+  sluggingPercentage,
+  walksAndHitsPerInning,
+} from './statFormulas'
+
+export { formatEra, formatRate } from './statFormulas'
 
 export interface StatsGame {
   game: {
@@ -58,6 +68,10 @@ export interface BattingStats {
   e: number
   // 打数0なら null
   avg: number | null
+  // 出塁率（分母0なら null）・長打率（打数0なら null）・OPS（どちらかが null なら null）
+  obp: number | null
+  slg: number | null
+  ops: number | null
 }
 
 export interface PitchingStats {
@@ -79,6 +93,7 @@ export interface PitchingStats {
   hbp: number
   // 投球回0なら null
   era: number | null
+  whip: number | null
 }
 
 export interface TeamStats {
@@ -142,11 +157,11 @@ export function tournamentsOf(games: StatsGame[], f: Pick<StatsFilter, 'season' 
 }
 
 function emptyBatting(playerId: string): BattingStats {
-  return { playerId, g: 0, pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, tb: 0, rbi: 0, r: 0, so: 0, bb: 0, hbp: 0, sh: 0, sf: 0, sb: 0, cs: 0, gidp: 0, e: 0, avg: null }
+  return { playerId, g: 0, pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, tb: 0, rbi: 0, r: 0, so: 0, bb: 0, hbp: 0, sh: 0, sf: 0, sb: 0, cs: 0, gidp: 0, e: 0, avg: null, obp: null, slg: null, ops: null }
 }
 
 function emptyPitching(playerId: string): PitchingStats {
-  return { playerId, g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, so: 0, bb: 0, hbp: 0, era: null }
+  return { playerId, g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, so: 0, bb: 0, hbp: 0, era: null, whip: null }
 }
 
 export function computeStats(games: StatsGame[], inningsPerGame: number) {
@@ -242,9 +257,17 @@ export function computeStats(games: StatsGame[], inningsPerGame: number) {
     }
   }
 
-  for (const b of batting.values()) b.avg = b.ab > 0 ? b.h / b.ab : null
-  // 防御率＝自責点×N÷投球回（投球回＝アウト数÷3）
-  for (const p of pitching.values()) p.era = p.outs > 0 ? (p.er * inningsPerGame * 3) / p.outs : null
+  // 計算式は lib/statFormulas.ts（計算ツール /tools と共通）
+  for (const b of batting.values()) {
+    b.avg = battingAverage(b.h, b.ab)
+    b.obp = onBasePercentage(b)
+    b.slg = sluggingPercentage(b.tb, b.ab)
+    b.ops = onBasePlusSlugging(b.obp, b.slg)
+  }
+  for (const p of pitching.values()) {
+    p.era = earnedRunAverage(p.er, p.outs, inningsPerGame)
+    p.whip = walksAndHitsPerInning(p.h, p.bb, p.outs)
+  }
   team.pct = team.w + team.l > 0 ? team.w / (team.w + team.l) : null
 
   return {
@@ -252,15 +275,4 @@ export function computeStats(games: StatsGame[], inningsPerGame: number) {
     pitching: [...pitching.values()].filter((p) => p.g > 0 || p.w + p.l + p.sv + p.hld > 0),
     team,
   }
-}
-
-// 打率「.333」、防御率「2.57」
-export function formatRate(v: number | null) {
-  if (v === null) return '-'
-  const s = v.toFixed(3)
-  return s.startsWith('0') ? s.slice(1) : s
-}
-
-export function formatEra(v: number | null) {
-  return v === null ? '-' : v.toFixed(2)
 }
