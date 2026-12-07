@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -125,11 +126,10 @@ export default function PlayersManager({ teamId, initialPlayers }: Props) {
         ) : (
           <ul className="divide-y divide-[var(--line)] -mx-1">
             {shown.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => setEditing(p)}
-                  className="w-full flex items-center gap-3 px-1 py-3 text-left hover:bg-[var(--bg)] rounded-lg transition-colors"
+              <li key={p.id} className="flex items-center gap-1">
+                <Link
+                  href={`/mypage/stats/players/${p.id}`}
+                  className="flex-1 min-w-0 flex items-center gap-3 px-1 py-3 text-left hover:bg-[var(--bg)] rounded-lg transition-colors"
                 >
                   <span className="w-11 h-11 shrink-0 rounded-full border border-[var(--line)] flex items-center justify-center text-sm font-black text-[var(--ink)]">
                     {p.number ?? '–'}
@@ -153,9 +153,14 @@ export default function PlayersManager({ teamId, initialPlayers }: Props) {
                         .join(' ／ ') || '投打・守備位置は未設定'}
                     </span>
                   </span>
-                  <span className="text-[var(--ink-mute)] shrink-0" aria-hidden>
-                    ›
-                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setEditing(p)}
+                  aria-label={`${p.display_name}を編集`}
+                  className="shrink-0 min-h-11 px-3 rounded-lg border border-[var(--line)] text-[13px] font-bold text-[var(--ink-sub)] hover:bg-[var(--bg)] transition-colors"
+                >
+                  編集
                 </button>
               </li>
             ))}

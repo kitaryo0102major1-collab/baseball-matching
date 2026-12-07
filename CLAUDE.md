@@ -4,7 +4,7 @@
 
 Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push すると Vercel に自動デプロイされる。構成を変えたらここも更新する。
 
-テストは `npm test`（vitest。スコアの計算 `lib/scoring/*.test.ts`、成績 `lib/stats.test.ts`、計算ツール `lib/statTools.test.ts`）。
+テストは `npm test`（vitest。スコアの計算 `lib/scoring/*.test.ts`、成績 `lib/stats.test.ts`、選手の個人ページ `lib/playerStats.test.ts`、計算ツール `lib/statTools.test.ts`）。
 
 ## 主要なページ
 
@@ -30,6 +30,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/scores` | スコア機能の紹介ページ（静的・index）。見出しと「スコアをつける」→ この端末で記録した試合（あるときだけ。`GuestGamesList listOnly`）→ 画面のイメージ（`public/images/scores/` のスクショ。架空のデータで実際の部品を表示して撮ったもの）→ 3ステップ → できること（ゲストとチーム登録の比較）→ よくある質問 → もう一度ボタン。文言とよくある質問は `lib/scoresIntro.ts` で、構造化データ（WebApplication と FAQPage）も同じものから作る。OGP 画像は `/og/scores`（`app/og/scores/route.tsx`、ビルド時に作る）。フッターからもリンク | `GuestGamesList` |
 | `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token`。この端末で記録した試合があれば、作成画面の上に「チーム登録すると、2試合分の通算成績が見られます」（閉じたら `hide_second_game_team_promo`） | `GuestGameCreate`、`GuestSecondGamePromo`、`GuestGameEditor`、`GuestEditLink` |
 | `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。打撃・投手の表は「基本／詳しく」（詳しく＝出塁率・長打率・OPS・得点圏・対右・対左、WHIP・奪三振率・与四球率）。規定打席・規定投球回（確定した試合数×チーム設定の倍率）を表の上に出し、「規定以上だけ」で絞る。オフのときは率の列で並び替えると規定未満の選手を下に回す。入口はマイページとチームホームの「成績」 | `TeamStatsView` |
+| `/mypage/stats/players/[id]` | 選手の個人ページ（選択中のチームの選手だけ。ほかは404）。上部に表示名・背番号・投打・守備位置・助っ人／退団の印（本名は小さく）、年度（開始月はチーム設定）／通算の切替。打撃・投手のカード（記録があるほうだけ。主な数字＋成績の画面と同じ列の全項目、得点圏・対右・対左）、年度別の成績（通算の行つき）、確定した試合ごとの記録（新しい順。打席の表記はスコアページと同じ、投手成績。押すとスコアページ）、打球方向の分布図（座標を記録した打席だけ。安打=緑・アウト=灰・失策出塁=クレイ、全打球／安打だけ／ゴロ／フライ・ライナー、左・中・右の割合）。入口は成績の表と選手名簿の選手名（名簿の編集は右の「編集」） | `PlayerStatsView` |
 | `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
 | `/tools` | 成績の計算ツールの一覧（静的・index）。構造化データは BreadcrumbList と ItemList。OGP 画像は `/og/tools`（全ツール共通、`app/og/tools/route.tsx`）。フッターと /scores からリンク | `StatToolLinks` |
 | `/tools/[tool]` | 計算ツール（`batting-average`・`on-base`・`slugging`・`ops`・`era`・`whip`。`generateStaticParams` で静的に作り、ほかは404）。入力するとその場で計算（`StatCalculator` だけがクライアント）、計算式・計算例・よくある疑問（本文のみ、FAQPage は付けない）、ほかのツール・スコアブックの書き方ガイド・/scores への案内。構造化データは WebApplication と BreadcrumbList。文言は `lib/statToolPages.ts` | `StatCalculator`、`StatToolLinks`、`Breadcrumbs` |
@@ -79,6 +80,9 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `statTools.ts`: 計算ツールの入力項目・計算例・`computeTool()`（`statFormulas.ts` の式を使う）と、投球回の入力 `parseInnings()`（「5回1/3」「5 1/3」「5.1」→ アウト数）。`statToolPages.ts` は各ページの文言
 - `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の公開日と更新日（内容を直したら `GUIDE_MODIFIED` を更新）、`guideMetadata()`
 - `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率・奪三振率・与四球率は `innings_per_game` で換算、勝率は引き分けを除く。出塁率・長打率・OPS・WHIP、得点圏打率（`runners_before & 6`）・対右／対左の打率（`opp_pitcher_throws`、左右なしの打席は除く）も出す。得点圏・対左右は打席の記録からだけ計算し、打数0なら null で「-」。式は `statFormulas.ts`）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`、規定 `qualification()`・`isQualifiedBatter()`・`isQualifiedPitcher()`・`formatQualify()`
+- `teamStatsData.ts`: `loadTeamStatsGames()` チームの確定した試合を成績の集計の形（`StatsGame`）で読む（サーバー専用。成績の画面と選手の個人ページで共通）
+- `statColumns.ts`: 成績の表の列（`BATTING_COLUMNS`・`PITCHING_COLUMNS`）。成績の画面と選手の個人ページで共通
+- `playerStats.ts`: 選手の個人ページの集計（純粋な関数。テストあり）。`playerStats()` 期間の成績（`computeStats()` からその選手の行を取り出すので成績の画面と一致）、`seasonTable()` 年度別＋通算、`gameLogs()` 試合ごとの記録、`sprayPoints()`・`filterSpray()`・`sprayShares()` 打球方向の分布図（左・中・右は打球方向の守備位置で分け（左＝三・遊・左、中＝投・捕・中、右＝一・二・右）、位置がなければ本塁からの角度。ゴロ／フライ・ライナーは結果から（安打・失策出塁は種類なし））
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
 - `gameRecords.ts`: 試合の記録（打順・交代・打席・走者の動き・相手の打順・相手の回の得点・予定イニング・終わり方・投手ごとの合計）を端末（localStorage `score_draft:{gameId}`）に保存し、裏でまとめて送る `useGameRecords()`。打席入力と打順の画面が使う。`rebaseDraft()` は試合情報の保存のあとに基準の updated_at を進め、予定イニングも合わせる。`recordsFromServer()` はサーバーから読んだ行から記録の形を作る
 - `recordSenders.ts`: 記録をまとめて送る。チームは `sendTeamRecords()`（端末にない行を delete、ある行を upsert（pitching_summaries を含む）、最後に games の opponent_lineup・opponent_innings・scheduled_innings・end_reason を更新して updated_at を進める）、ゲストは `sendGuestRecords()`（save_guest_game）

@@ -34,6 +34,8 @@ export interface StatsGame {
     game_date: string
     game_type: GameType
     tournament_name: string | null
+    // 相手チーム名（選手の個人ページの試合ごとの記録で使う）
+    opponent_name?: string
     status: '入力中' | '確定'
     batting_first: boolean
     lineup_size: number
