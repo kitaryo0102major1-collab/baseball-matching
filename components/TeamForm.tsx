@@ -19,6 +19,7 @@ import {
 } from '@/lib/types'
 import { setSelectedTeamCookie } from '@/lib/selectedTeam'
 import { todayJST } from '@/lib/dates'
+import { DEFAULT_INNINGS, DEFAULT_QUALIFY_IP_RATE, DEFAULT_QUALIFY_PA_RATE, MAX_QUALIFY_RATE, MAX_STATS_INNINGS } from '@/lib/games'
 import CitySelect from './CitySelect'
 import TeamAvatar from './TeamAvatar'
 
@@ -65,9 +66,9 @@ function chipClass(active: boolean) {
   }`
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-5">
+    <section id={id} className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 space-y-5 scroll-mt-20">
       <h2 className="text-base font-bold text-[var(--ink)]">{title}</h2>
       {children}
     </section>
@@ -83,6 +84,17 @@ function parseOptionalInt(value: string): number | null {
   const n = Number(value)
   return Number.isInteger(n) ? n : NaN
 }
+
+// 規定の倍率（0〜9.9、小数1桁）。全角の数字・小数点も受け付ける。読めなければ NaN
+function parseQualifyRate(value: string): number {
+  const s = value.trim().replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  if (!/^\d+(\.\d+)?$/.test(s)) return NaN
+  const n = Math.round(Number(s) * 10) / 10
+  return n >= 0 && n <= MAX_QUALIFY_RATE ? n : NaN
+}
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
+const STATS_INNINGS = Array.from({ length: MAX_STATS_INNINGS }, (_, i) => i + 1)
 
 function isHttpUrl(value: string) {
   return /^https?:\/\/\S+$/i.test(value)
@@ -118,6 +130,11 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
   const [contactPhone, setContactPhone] = useState(initialTeam?.contact_phone ?? '')
   const [contactOther, setContactOther] = useState(initialTeam?.contact_other ?? '')
   const [contactPublic, setContactPublic] = useState(initialTeam?.contact_public ?? false)
+  // 成績の設定（編集のときだけ出す。新規登録は初期値のまま）
+  const [inningsPerGame, setInningsPerGame] = useState(initialTeam?.innings_per_game ?? DEFAULT_INNINGS)
+  const [qualifyPaRate, setQualifyPaRate] = useState(Number(initialTeam?.qualify_pa_rate ?? DEFAULT_QUALIFY_PA_RATE).toFixed(1))
+  const [qualifyIpRate, setQualifyIpRate] = useState(Number(initialTeam?.qualify_ip_rate ?? DEFAULT_QUALIFY_IP_RATE).toFixed(1))
+  const [seasonStartMonth, setSeasonStartMonth] = useState(initialTeam?.season_start_month ?? 1)
 
   const [logoUrl, setLogoUrl] = useState<string | null>(initialTeam?.logo_url ?? null)
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -184,6 +201,10 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
     if (snsInstagram.trim() && !isHttpUrl(snsInstagram.trim())) {
       e.snsInstagram = 'Instagram のURLは https:// から入力してください'
     }
+    if (isEdit) {
+      if (Number.isNaN(parseQualifyRate(qualifyPaRate))) e.qualifyPaRate = `規定打席の倍率は0〜${MAX_QUALIFY_RATE}の数字で入力してください`
+      if (Number.isNaN(parseQualifyRate(qualifyIpRate))) e.qualifyIpRate = `規定投球回の倍率は0〜${MAX_QUALIFY_RATE}の数字で入力してください`
+    }
     return e
   }
 
@@ -222,6 +243,12 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
       contact_phone: contactPhone.trim() || null,
       contact_other: contactOther.trim() || null,
       contact_public: contactPublic,
+      ...(isEdit && {
+        innings_per_game: inningsPerGame,
+        qualify_pa_rate: parseQualifyRate(qualifyPaRate),
+        qualify_ip_rate: parseQualifyRate(qualifyIpRate),
+        season_start_month: seasonStartMonth,
+      }),
     }
 
     // 作成直後はまだ select 権限（管理者）判定前なので、insert では値を返させず ID を自前で決める
@@ -616,6 +643,72 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
             <p className="text-xs text-[var(--ink-mute)] mt-1">オフのままなら、連絡先はチームの管理者以外には表示されません。</p>
           </div>
         </Section>
+
+        {isEdit && (
+          <Section title="成績の設定" id="stats-settings">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <FormLabel>1試合のイニング数</FormLabel>
+                <select value={inningsPerGame} onChange={(e) => setInningsPerGame(Number(e.target.value))} className={inputClass()}>
+                  {STATS_INNINGS.map((n) => (
+                    <option key={n} value={n}>
+                      {n}回
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FormLabel>年度の開始月</FormLabel>
+                <select value={seasonStartMonth} onChange={(e) => setSeasonStartMonth(Number(e.target.value))} className={inputClass()}>
+                  {MONTHS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}月
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <p className="text-xs text-[var(--ink-mute)] -mt-3">
+              イニング数は防御率・奪三振率・与四球率の換算と、新しく作る試合の予定イニングの初期値に使います。年度の開始月は、試合一覧と成績の年度の区切りです。
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <FormLabel>規定打席の倍率</FormLabel>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-[var(--ink-sub)] shrink-0">試合数×</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={qualifyPaRate}
+                    onChange={(e) => setQualifyPaRate(e.target.value)}
+                    placeholder="2.0"
+                    aria-label="規定打席の倍率"
+                    className={inputClass(!!errors.qualifyPaRate)}
+                  />
+                </div>
+              </div>
+              <div>
+                <FormLabel>規定投球回の倍率</FormLabel>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-[var(--ink-sub)] shrink-0">試合数×</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={qualifyIpRate}
+                    onChange={(e) => setQualifyIpRate(e.target.value)}
+                    placeholder="1.0"
+                    aria-label="規定投球回の倍率"
+                    className={inputClass(!!errors.qualifyIpRate)}
+                  />
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-[var(--ink-mute)] -mt-3">
+              規定打席＝確定した試合数×倍率（例: 10試合×2.0＝20打席）。成績の「規定以上だけ」と、打率・防御率などの並び替えに使います。0にすると全員が規定以上になります。
+            </p>
+          </Section>
+        )}
       </div>
 
       <div className="fixed bottom-0 inset-x-0 z-40 bg-[var(--surface)] border-t border-[var(--line)] p-4">

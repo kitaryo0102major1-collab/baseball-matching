@@ -2,7 +2,7 @@ import { pageMetadata } from '@/lib/seo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMyTeams } from '@/lib/myTeam'
-import { DEFAULT_INNINGS, seasonYear } from '@/lib/games'
+import { DEFAULT_INNINGS, DEFAULT_QUALIFY_IP_RATE, DEFAULT_QUALIFY_PA_RATE, seasonYear } from '@/lib/games'
 import { toLineupRow } from '@/lib/lineup'
 import { todayJST } from '@/lib/dates'
 import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
@@ -97,15 +97,25 @@ export default async function TeamStatsPage() {
 
       <TeamSwitcher teams={teams} selectedId={team.id} />
 
-      {/* チームを切り替えたら絞り込みも初めから */}
+      {/* チームを切り替えたら絞り込みも初めから（年度の開始月を変えたときも、年度の選択を作り直す） */}
       <TeamStatsView
-        key={team.id}
+        key={`${team.id}:${startMonth}`}
         games={statsGames}
         players={(players ?? []) as Player[]}
         seasonStartMonth={startMonth}
         currentSeason={seasonYear(todayJST(), startMonth)}
         inningsPerGame={team.innings_per_game ?? DEFAULT_INNINGS}
+        qualifyPaRate={Number(team.qualify_pa_rate ?? DEFAULT_QUALIFY_PA_RATE)}
+        qualifyIpRate={Number(team.qualify_ip_rate ?? DEFAULT_QUALIFY_IP_RATE)}
       />
+
+      <p className="text-xs text-[var(--ink-mute)] text-center">
+        換算のイニング数・規定の倍率・年度の開始月は
+        <Link href="/mypage/team#stats-settings" className="text-[var(--green)] underline">
+          チーム設定の「成績の設定」
+        </Link>
+        で変えられます。
+      </p>
     </div>
   )
 }

@@ -5,6 +5,9 @@
 //   「相手も1打席ずつ」の試合は打席の記録から計算した値（lib/scoring/pitching.ts）を使う
 // - 計算式は docs/score-spec.md「2. 用語とルール」: 打率＝安打÷打数、防御率＝自責点×N÷投球回（N はチーム設定のイニング数）、
 //   勝率＝勝÷(勝＋敗)（引き分けは除く）
+// - 得点圏打率・対右／対左投手の打率は1打席ずつの記録（runners_before、opp_pitcher_throws）から出す。
+//   打席の記録がない分（取り込んだ過去データ）は含めず、打数0なら null（表示は「-」）
+// - 規定打席＝試合数×qualify_pa_rate、規定投球回＝試合数×qualify_ip_rate（試合数は集計した確定試合の数）
 import { gameResult, seasonYear } from './games'
 import type { LineupRow } from './lineup'
 import { errorsByFielder } from './scoring/boxscore'
@@ -18,7 +21,9 @@ import {
   onBasePercentage,
   onBasePlusSlugging,
   sluggingPercentage,
+  strikeoutsPerGame,
   walksAndHitsPerInning,
+  walksPerGame,
 } from './statFormulas'
 
 export { formatEra, formatRate } from './statFormulas'
@@ -72,6 +77,17 @@ export interface BattingStats {
   obp: number | null
   slg: number | null
   ops: number | null
+  // 得点圏（走者二塁・三塁がいる打席）の打数・安打と打率
+  rispAb: number
+  rispH: number
+  rispAvg: number | null
+  // 相手投手が右・左の打席の打数・安打と打率（投手の左右が記録されていない打席は含めない）
+  vsRAb: number
+  vsRH: number
+  vsRAvg: number | null
+  vsLAb: number
+  vsLH: number
+  vsLAvg: number | null
 }
 
 export interface PitchingStats {
@@ -94,6 +110,9 @@ export interface PitchingStats {
   // 投球回0なら null
   era: number | null
   whip: number | null
+  // 奪三振率・与四球率（チーム設定のイニング数で換算）
+  k9: number | null
+  bb9: number | null
 }
 
 export interface TeamStats {
@@ -157,11 +176,11 @@ export function tournamentsOf(games: StatsGame[], f: Pick<StatsFilter, 'season' 
 }
 
 function emptyBatting(playerId: string): BattingStats {
-  return { playerId, g: 0, pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, tb: 0, rbi: 0, r: 0, so: 0, bb: 0, hbp: 0, sh: 0, sf: 0, sb: 0, cs: 0, gidp: 0, e: 0, avg: null, obp: null, slg: null, ops: null }
+  return { playerId, g: 0, pa: 0, ab: 0, h: 0, doubles: 0, triples: 0, hr: 0, tb: 0, rbi: 0, r: 0, so: 0, bb: 0, hbp: 0, sh: 0, sf: 0, sb: 0, cs: 0, gidp: 0, e: 0, avg: null, obp: null, slg: null, ops: null, rispAb: 0, rispH: 0, rispAvg: null, vsRAb: 0, vsRH: 0, vsRAvg: null, vsLAb: 0, vsLH: 0, vsLAvg: null }
 }
 
 function emptyPitching(playerId: string): PitchingStats {
-  return { playerId, g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, so: 0, bb: 0, hbp: 0, era: null, whip: null }
+  return { playerId, g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, so: 0, bb: 0, hbp: 0, era: null, whip: null, k9: null, bb9: null }
 }
 
 export function computeStats(games: StatsGame[], inningsPerGame: number) {
@@ -194,8 +213,22 @@ export function computeStats(games: StatsGame[], inningsPerGame: number) {
       if (!pid) continue
       const b = bat(pid)
       b.pa++
-      if (!NO_AT_BAT.includes(pa.result)) b.ab++
-      if (HITS.includes(pa.result)) b.h++
+      const atBat = !NO_AT_BAT.includes(pa.result)
+      const hit = HITS.includes(pa.result)
+      if (atBat) b.ab++
+      if (hit) b.h++
+      if (atBat && (pa.runners_before & 6) !== 0) {
+        b.rispAb++
+        if (hit) b.rispH++
+      }
+      if (atBat && pa.opp_pitcher_throws === 'R') {
+        b.vsRAb++
+        if (hit) b.vsRH++
+      }
+      if (atBat && pa.opp_pitcher_throws === 'L') {
+        b.vsLAb++
+        if (hit) b.vsLH++
+      }
       if (pa.result === '二塁打') b.doubles++
       if (pa.result === '三塁打') b.triples++
       if (pa.result === '本塁打') b.hr++
@@ -263,10 +296,15 @@ export function computeStats(games: StatsGame[], inningsPerGame: number) {
     b.obp = onBasePercentage(b)
     b.slg = sluggingPercentage(b.tb, b.ab)
     b.ops = onBasePlusSlugging(b.obp, b.slg)
+    b.rispAvg = battingAverage(b.rispH, b.rispAb)
+    b.vsRAvg = battingAverage(b.vsRH, b.vsRAb)
+    b.vsLAvg = battingAverage(b.vsLH, b.vsLAb)
   }
   for (const p of pitching.values()) {
     p.era = earnedRunAverage(p.er, p.outs, inningsPerGame)
     p.whip = walksAndHitsPerInning(p.h, p.bb, p.outs)
+    p.k9 = strikeoutsPerGame(p.so, p.outs, inningsPerGame)
+    p.bb9 = walksPerGame(p.bb, p.outs, inningsPerGame)
   }
   team.pct = team.w + team.l > 0 ? team.w / (team.w + team.l) : null
 
@@ -275,4 +313,35 @@ export function computeStats(games: StatsGame[], inningsPerGame: number) {
     pitching: [...pitching.values()].filter((p) => p.g > 0 || p.w + p.l + p.sv + p.hld > 0),
     team,
   }
+}
+
+// 規定打席・規定投球回（docs/score-spec.md 決定事項13）。games は集計した確定試合の数
+export interface Qualification {
+  games: number
+  paRate: number
+  ipRate: number
+  // 規定打席（打席数）と規定投球回（回。端数あり）
+  pa: number
+  ip: number
+}
+
+export function qualification(games: number, paRate: number, ipRate: number): Qualification {
+  return { games, paRate, ipRate, pa: games * paRate, ip: games * ipRate }
+}
+
+// 浮動小数の誤差（3×1.1 など）で規定ちょうどの選手を外さないよう、少しだけ余裕を持たせる
+const EPS = 1e-9
+
+export function isQualifiedBatter(b: Pick<BattingStats, 'pa'>, q: Qualification): boolean {
+  return b.pa + EPS >= q.pa
+}
+
+export function isQualifiedPitcher(p: Pick<PitchingStats, 'outs'>, q: Qualification): boolean {
+  return p.outs / 3 + EPS >= q.ip
+}
+
+// 規定の表示「22」「16.5」
+export function formatQualify(n: number): string {
+  const r = Math.round(n * 10) / 10
+  return Number.isInteger(r) ? String(r) : r.toFixed(1)
 }

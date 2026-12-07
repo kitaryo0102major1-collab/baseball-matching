@@ -37,6 +37,16 @@ export function walksAndHitsPerInning(h: number, bb: number, outs: number): numb
   return outs > 0 ? ((h + bb) * 3) / outs : null
 }
 
+// 奪三振率＝奪三振×N÷投球回（N は1試合のイニング数）
+export function strikeoutsPerGame(so: number, outs: number, inningsPerGame: number): number | null {
+  return outs > 0 ? (so * inningsPerGame * 3) / outs : null
+}
+
+// 与四球率＝与四球×N÷投球回
+export function walksPerGame(bb: number, outs: number, inningsPerGame: number): number | null {
+  return outs > 0 ? (bb * inningsPerGame * 3) / outs : null
+}
+
 // 打率・出塁率・長打率・OPS「.333」（1以上は「1.083」）
 export function formatRate(v: number | null) {
   if (v === null) return '-'
@@ -44,7 +54,7 @@ export function formatRate(v: number | null) {
   return s.startsWith('0') ? s.slice(1) : s
 }
 
-// 防御率・WHIP「2.57」
+// 防御率・WHIP・奪三振率・与四球率「2.57」
 export function formatEra(v: number | null) {
   return v === null ? '-' : v.toFixed(2)
 }

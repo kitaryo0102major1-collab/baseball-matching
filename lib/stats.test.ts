@@ -7,7 +7,21 @@ import { buildPlateRecord } from './scoring/record'
 import { computeGameState } from './scoring/state'
 import type { PaResult, PlateAppearance, RunnerEvent } from './scoring/types'
 import { computeTool, type StatToolId } from './statTools'
-import { computeStats, filterGames, formatEra, formatRate, scoringGameOf, seasonsOf, tournamentsOf, type StatsGame } from './stats'
+import { strikeoutsPerGame, walksPerGame } from './statFormulas'
+import {
+  computeStats,
+  filterGames,
+  formatEra,
+  formatQualify,
+  formatRate,
+  isQualifiedBatter,
+  isQualifiedPitcher,
+  qualification,
+  scoringGameOf,
+  seasonsOf,
+  tournamentsOf,
+  type StatsGame,
+} from './stats'
 
 let created = 0
 let ids = 0
@@ -257,5 +271,86 @@ describe('計算ツール（/tools）とチームの成績の結果が一致す�
     expect(a).toMatchObject({ outs: 19, er: 6, h: 9, bb: 5 })
     expect(formatEra(a.era)).toBe('6.63')
     expect(formatEra(a.whip)).toBe('2.21')
+  })
+})
+
+describe('詳しい指標', () => {
+  it('得点圏打率（走者二塁・三塁がいる打席だけ）', () => {
+    // A 二塁打 → B 単打（二塁走者は三塁へ）→ C 四球（満塁）→ D 三振 → E フライ → F 三振
+    const g = makeGame({ id: 'r1', opponent_innings: [0] }, lineupFor('r1'), ['二塁打', '単打', '四球', '見逃し三振', 'フライ', '空振り三振'])
+    expect(g.pas.map((p) => p.runners_before)).toEqual([0, 2, 5, 7, 7, 7])
+    const { batting } = computeStats([g], 7)
+    const by = (p: string) => batting.find((b) => b.playerId === p)!
+    expect(by('A')).toMatchObject({ rispAb: 0, rispH: 0, rispAvg: null })
+    expect(by('B')).toMatchObject({ rispAb: 1, rispH: 1, rispAvg: 1 })
+    // 四球は打数に入らないので得点圏の打数にも入らない
+    expect(by('C')).toMatchObject({ rispAb: 0, rispAvg: null })
+    expect(by('D')).toMatchObject({ rispAb: 1, rispH: 0, rispAvg: 0 })
+    expect(by('E')).toMatchObject({ rispAb: 1, rispAvg: 0 })
+  })
+
+  it('対右投手・対左投手の打率（左右が記録されていない打席は含めない）', () => {
+    const g = makeGame({ id: 'lr', opponent_innings: [0] }, lineupFor('lr'), ['単打', '単打', 'ゴロ', '単打'])
+    g.pas[1].opp_pitcher_throws = 'L'
+    g.pas[2].opp_pitcher_throws = 'L'
+    g.pas[3].opp_pitcher_throws = null
+    const { batting } = computeStats([g], 7)
+    const by = (p: string) => batting.find((b) => b.playerId === p)!
+    expect(by('A')).toMatchObject({ vsRAb: 1, vsRH: 1, vsRAvg: 1, vsLAb: 0, vsLAvg: null })
+    expect(by('B')).toMatchObject({ vsRAvg: null, vsLAb: 1, vsLH: 1, vsLAvg: 1 })
+    expect(by('C')).toMatchObject({ vsLAb: 1, vsLAvg: 0 })
+    expect(by('D')).toMatchObject({ ab: 1, h: 1, avg: 1, vsRAvg: null, vsLAvg: null })
+  })
+
+  it('奪三振率・与四球率はチーム設定のイニング数で換算（合計モードと1打席ずつモード）', () => {
+    const s = makeGame({ id: 'k1', opponent_innings: [0, 0, 0, 0, 0, 0] }, lineupFor('k1'), K3, {
+      summaries: [{ lineup_id: 'k1-A', order_no: 1, outs: 18, bf: 24, h: 5, r: 0, er: 0, bb: 2, hbp: 0, so: 6, hr: 0 }],
+    })
+    // 四球・三振3つ（1回）
+    const d = makeGame({ id: 'k2', batting_first: false, defense_mode: 'detailed', scheduled_innings: 1 }, lineupFor('k2'), ['四球', ...K3, ...K3])
+    const a7 = computeStats([s, d], 7).pitching.find((p) => p.playerId === 'A')!
+    expect(a7).toMatchObject({ outs: 21, so: 9, bb: 3 })
+    // 奪三振率 = 9 × 7 ÷ 7回 = 9.00、与四球率 = 3 × 7 ÷ 7回 = 3.00
+    expect(formatEra(a7.k9)).toBe('9.00')
+    expect(formatEra(a7.bb9)).toBe('3.00')
+    const a9 = computeStats([s, d], 9).pitching.find((p) => p.playerId === 'A')!
+    expect(a9.k9).toBeCloseTo((9 * 9) / 7)
+    expect(a9.bb9).toBeCloseTo((3 * 9) / 7)
+  })
+
+  it('投球回0なら奪三振率・与四球率は出さない', () => {
+    expect(strikeoutsPerGame(2, 0, 7)).toBeNull()
+    expect(walksPerGame(2, 0, 7)).toBeNull()
+    expect(strikeoutsPerGame(5, 10, 9)).toBeCloseTo(13.5)
+  })
+})
+
+describe('規定打席・規定投球回', () => {
+  it('試合数×倍率', () => {
+    const q = qualification(11, 2.0, 1.0)
+    expect(q).toMatchObject({ pa: 22, ip: 11 })
+    expect(isQualifiedBatter({ pa: 22 }, q)).toBe(true)
+    expect(isQualifiedBatter({ pa: 21 }, q)).toBe(false)
+    expect(isQualifiedPitcher({ outs: 33 }, q)).toBe(true)
+    expect(isQualifiedPitcher({ outs: 32 }, q)).toBe(false)
+  })
+
+  it('端数のある規定（小数の誤差で外さない）', () => {
+    const q = qualification(3, 1.1, 1.1)
+    expect(isQualifiedBatter({ pa: 4 }, q)).toBe(true)
+    expect(isQualifiedBatter({ pa: 3 }, q)).toBe(false)
+    // 3.3回 → 10アウト（3回1/3）で到達
+    expect(isQualifiedPitcher({ outs: 10 }, q)).toBe(true)
+    expect(isQualifiedPitcher({ outs: 9 }, q)).toBe(false)
+    expect(isQualifiedBatter({ pa: 11 }, qualification(10, 1.1, 1))).toBe(true)
+    expect(formatQualify(q.pa)).toBe('3.3')
+    expect(formatQualify(22)).toBe('22')
+    expect(formatQualify(16.5)).toBe('16.5')
+  })
+
+  it('倍率0なら全員が規定以上', () => {
+    const q = qualification(5, 0, 0)
+    expect(isQualifiedBatter({ pa: 0 }, q)).toBe(true)
+    expect(isQualifiedPitcher({ outs: 0 }, q)).toBe(true)
   })
 })

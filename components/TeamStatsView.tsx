@@ -9,7 +9,11 @@ import {
   computeStats,
   filterGames,
   formatEra,
+  formatQualify,
   formatRate,
+  isQualifiedBatter,
+  isQualifiedPitcher,
+  qualification,
   seasonsOf,
   tournamentsOf,
   type BattingStats,
@@ -24,6 +28,9 @@ interface Props {
   seasonStartMonth: number
   currentSeason: number
   inningsPerGame: number
+  // 規定打席・規定投球回の倍率（チーム設定）
+  qualifyPaRate: number
+  qualifyIpRate: number
 }
 
 type Tab = 'batting' | 'pitching' | 'team'
@@ -38,10 +45,24 @@ interface Column<T> {
   show: (row: T) => string
   // 小さいほど良い（防御率）は昇順から
   ascending?: boolean
+  // 率の列（打率・防御率など）。並び替えると規定未満の選手を下に回す
+  rate?: boolean
+  // 「詳しく」のときだけ出す列
+  detail?: boolean
+}
+
+function rateColumn<T>(key: string, label: string, value: (row: T) => number | null, format: (v: number | null) => string, extra: Partial<Column<T>> = {}): Column<T> {
+  return { key, label, value, show: (r) => format(value(r)), rate: true, ...extra }
 }
 
 const BATTING_COLUMNS: Column<BattingStats>[] = [
-  { key: 'avg', label: '打率', value: (b) => b.avg, show: (b) => formatRate(b.avg) },
+  rateColumn('avg', '打率', (b) => b.avg, formatRate),
+  rateColumn('obp', '出塁率', (b) => b.obp, formatRate, { detail: true }),
+  rateColumn('slg', '長打率', (b) => b.slg, formatRate, { detail: true }),
+  rateColumn('ops', 'OPS', (b) => b.ops, formatRate, { detail: true }),
+  rateColumn('rispAvg', '得点圏', (b) => b.rispAvg, formatRate, { detail: true }),
+  rateColumn('vsRAvg', '対右', (b) => b.vsRAvg, formatRate, { detail: true }),
+  rateColumn('vsLAvg', '対左', (b) => b.vsLAvg, formatRate, { detail: true }),
   ...(
     [
       ['g', '試合'],
@@ -68,7 +89,10 @@ const BATTING_COLUMNS: Column<BattingStats>[] = [
 ]
 
 const PITCHING_COLUMNS: Column<PitchingStats>[] = [
-  { key: 'era', label: '防御率', value: (p) => p.era, show: (p) => formatEra(p.era), ascending: true },
+  rateColumn('era', '防御率', (p) => p.era, formatEra, { ascending: true }),
+  rateColumn('whip', 'WHIP', (p) => p.whip, formatEra, { ascending: true, detail: true }),
+  rateColumn('k9', '奪三振率', (p) => p.k9, formatEra, { detail: true }),
+  rateColumn('bb9', '与四球率', (p) => p.bb9, formatEra, { ascending: true, detail: true }),
   ...(
     [
       ['g', '登板'],
@@ -98,12 +122,15 @@ const CHIP = 'shrink-0 text-[13px] px-3 min-h-9 rounded-full border transition-c
 const chipClass = (active: boolean) =>
   `${CHIP} ${active ? 'bg-[var(--green)] text-[var(--bg)] font-bold border-[var(--green)]' : 'bg-[var(--surface)] text-[var(--ink-sub)] border-[var(--line)]'}`
 
-export default function TeamStatsView({ games, players, seasonStartMonth, currentSeason, inningsPerGame }: Props) {
+export default function TeamStatsView({ games, players, seasonStartMonth, currentSeason, inningsPerGame, qualifyPaRate, qualifyIpRate }: Props) {
   const seasons = useMemo(() => seasonsOf(games, seasonStartMonth), [games, seasonStartMonth])
   const [season, setSeason] = useState<Season>(seasons.includes(currentSeason) ? currentSeason : (seasons[0] ?? 'all'))
   const [kind, setKind] = useState<Kind>({ type: 'all' })
   const [tab, setTab] = useState<Tab>('batting')
   const [withHelpers, setWithHelpers] = useState(false)
+  // 「詳しく」は出塁率・OPS・得点圏・WHIP などの列も出す
+  const [detail, setDetail] = useState(false)
+  const [qualifiedOnly, setQualifiedOnly] = useState(false)
 
   const seasonFilter = { season: season === 'all' ? null : season, seasonStartMonth }
   const tournaments = tournamentsOf(games, seasonFilter)
@@ -126,6 +153,13 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
   const helperIds = new Set(players.filter((p) => p.is_helper).map((p) => p.id))
   const hasHelpers = [...stats.batting, ...stats.pitching].some((s) => helperIds.has(s.playerId))
   const visible = <T extends { playerId: string }>(rows: T[]) => rows.filter((r) => withHelpers || !helperIds.has(r.playerId))
+  // 規定は、この期間・種類で確定した試合の数から
+  const q = qualification(filtered.length, qualifyPaRate, qualifyIpRate)
+  const battingQualified = (b: BattingStats) => isQualifiedBatter(b, q)
+  const pitchingQualified = (p: PitchingStats) => isQualifiedPitcher(p, q)
+  const battingRows = visible(stats.batting).filter((b) => !qualifiedOnly || battingQualified(b))
+  const pitchingRows = visible(stats.pitching).filter((p) => !qualifiedOnly || pitchingQualified(p))
+  const shownColumns = <T,>(columns: Column<T>[]) => columns.filter((c) => detail || !c.detail)
 
   if (seasons.length === 0) {
     return (
@@ -207,21 +241,76 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
         <TeamTable team={stats.team} />
       ) : (
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-4 space-y-3">
-          {hasHelpers && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="grid grid-cols-2 gap-1 bg-[var(--bg)] border border-[var(--line)] rounded-lg p-0.5" role="group" aria-label="表示する列">
+              {(
+                [
+                  [false, '基本'],
+                  [true, '詳しく'],
+                ] as [boolean, string][]
+              ).map(([d, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={detail === d}
+                  onClick={() => setDetail(d)}
+                  className={`min-h-9 px-3 rounded-md text-[13px] font-bold transition-colors ${
+                    detail === d ? 'bg-[var(--surface)] text-[var(--green)] shadow-sm' : 'text-[var(--ink-sub)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <label className="flex items-center gap-2 text-sm text-[var(--ink-sub)] min-h-11 cursor-pointer w-fit">
-              <input type="checkbox" checked={withHelpers} onChange={(e) => setWithHelpers(e.target.checked)} className="w-4 h-4 accent-[var(--green)]" />
-              助っ人も含める
+              <input type="checkbox" checked={qualifiedOnly} onChange={(e) => setQualifiedOnly(e.target.checked)} className="w-4 h-4 accent-[var(--green)]" />
+              規定以上だけ
             </label>
-          )}
+            {hasHelpers && (
+              <label className="flex items-center gap-2 text-sm text-[var(--ink-sub)] min-h-11 cursor-pointer w-fit">
+                <input type="checkbox" checked={withHelpers} onChange={(e) => setWithHelpers(e.target.checked)} className="w-4 h-4 accent-[var(--green)]" />
+                助っ人も含める
+              </label>
+            )}
+          </div>
+          <p className="text-sm font-bold text-[var(--ink)]">
+            {tab === 'batting'
+              ? `規定打席 ${formatQualify(q.pa)}（${q.games}試合×${q.paRate.toFixed(1)}）`
+              : `規定投球回 ${formatQualify(q.ip)}（${q.games}試合×${q.ipRate.toFixed(1)}）`}
+          </p>
           {tab === 'batting' ? (
-            <SortableTable key="batting" rows={visible(stats.batting)} columns={BATTING_COLUMNS} playerById={playerById} empty="打席の記録はありません。" />
+            <SortableTable
+              key="batting"
+              rows={battingRows}
+              columns={shownColumns(BATTING_COLUMNS)}
+              playerById={playerById}
+              qualified={qualifiedOnly ? null : battingQualified}
+              empty={qualifiedOnly && visible(stats.batting).length > 0 ? '規定打席に達した選手はいません。' : '打席の記録はありません。'}
+            />
           ) : (
-            <>
-              <SortableTable key="pitching" rows={visible(stats.pitching)} columns={PITCHING_COLUMNS} playerById={playerById} empty="投手の記録はありません。" />
-              <p className="text-xs text-[var(--ink-mute)]">防御率は{inningsPerGame}回で換算しています（チーム設定のイニング数）。</p>
-            </>
+            <SortableTable
+              key="pitching"
+              rows={pitchingRows}
+              columns={shownColumns(PITCHING_COLUMNS)}
+              playerById={playerById}
+              qualified={qualifiedOnly ? null : pitchingQualified}
+              empty={qualifiedOnly && visible(stats.pitching).length > 0 ? '規定投球回に達した選手はいません。' : '投手の記録はありません。'}
+            />
           )}
-          <p className="text-xs text-[var(--ink-mute)]">確定した{filtered.length}試合の成績です。列名を押すと並び替えます。</p>
+          <div className="text-xs text-[var(--ink-mute)] space-y-1">
+            {tab === 'batting' && detail && (
+              <p>得点圏は走者が二塁・三塁にいる打席の打率、対右・対左は相手投手の左右別の打率です（打席の記録から計算）。</p>
+            )}
+            {tab === 'pitching' && (
+              <p>
+                {detail ? '防御率・奪三振率・与四球率' : '防御率'}は{inningsPerGame}回で換算しています（チーム設定のイニング数）。
+              </p>
+            )}
+            <p>
+              確定した{filtered.length}試合の成績です。列名を押すと並び替えます。
+              {!qualifiedOnly && '率の列で並び替えると、規定に達していない選手は下に並びます。'}
+            </p>
+          </div>
         </section>
       )}
     </div>
@@ -257,11 +346,14 @@ function SortableTable<T extends { playerId: string }>({
   rows,
   columns,
   playerById,
+  qualified,
   empty,
 }: {
   rows: T[]
   columns: Column<T>[]
   playerById: Map<string, Player>
+  // 規定に達しているか。率の列で並び替えるとき、達していない選手を下に回す（null なら回さない）
+  qualified: ((row: T) => boolean) | null
   empty: string
 }) {
   // null は背番号順
@@ -276,6 +368,10 @@ function SortableTable<T extends { playerId: string }>({
   const column = sort && columns.find((c) => c.key === sort.key)
   const sorted = [...rows].sort((a, b) => {
     if (column) {
+      if (column.rate && qualified) {
+        const qa = qualified(a)
+        if (qa !== qualified(b)) return qa ? -1 : 1
+      }
       const va = column.value(a)
       const vb = column.value(b)
       // 記録なし（打数0の打率など）は向きに関係なく下

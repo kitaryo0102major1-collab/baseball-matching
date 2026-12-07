@@ -18,6 +18,11 @@ export const DEFENSE_MODES: { value: DefenseMode; label: string; description: st
 export const DEFAULT_INNINGS = 7
 export const MIN_INNINGS = 1
 export const MAX_INNINGS = 15
+// チーム設定「成績の設定」の初期値と範囲（teams の check 制約と同じ。換算のイニング数は1〜12、倍率は0〜9.9）
+export const MAX_STATS_INNINGS = 12
+export const DEFAULT_QUALIFY_PA_RATE = 2.0
+export const DEFAULT_QUALIFY_IP_RATE = 1.0
+export const MAX_QUALIFY_RATE = 9.9
 // 打順の人数。9人を超えるのは全員打ち
 export const STANDARD_LINEUP_SIZE = 9
 export const MAX_LINEUP_SIZE = 30
