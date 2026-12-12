@@ -21,6 +21,7 @@ import { setSelectedTeamCookie } from '@/lib/selectedTeam'
 import { todayJST } from '@/lib/dates'
 import { DEFAULT_INNINGS, DEFAULT_QUALIFY_IP_RATE, DEFAULT_QUALIFY_PA_RATE, MAX_QUALIFY_RATE, MAX_STATS_INNINGS } from '@/lib/games'
 import CitySelect from './CitySelect'
+import ConfirmDialog from './ConfirmDialog'
 import TeamAvatar from './TeamAvatar'
 
 const LEVELS: Level[] = ['A+', 'A', 'B', 'C']
@@ -103,10 +104,12 @@ function isHttpUrl(value: string) {
 interface Props {
   initialTeam: Team | null
   cancelHref: string
+  // 表示名が本名と同じ選手の数（成績を公開するときの確認に出す。編集のときだけ）
+  sameNamePlayers?: number
   children?: React.ReactNode
 }
 
-export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
+export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0, children }: Props) {
   const router = useRouter()
   const isEdit = !!initialTeam
 
@@ -135,6 +138,9 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
   const [qualifyPaRate, setQualifyPaRate] = useState(Number(initialTeam?.qualify_pa_rate ?? DEFAULT_QUALIFY_PA_RATE).toFixed(1))
   const [qualifyIpRate, setQualifyIpRate] = useState(Number(initialTeam?.qualify_ip_rate ?? DEFAULT_QUALIFY_IP_RATE).toFixed(1))
   const [seasonStartMonth, setSeasonStartMonth] = useState(initialTeam?.season_start_month ?? 1)
+  const [statsPublic, setStatsPublic] = useState(initialTeam?.stats_public ?? false)
+  // オンにするときは確認してから
+  const [confirmStatsPublic, setConfirmStatsPublic] = useState(false)
 
   const [logoUrl, setLogoUrl] = useState<string | null>(initialTeam?.logo_url ?? null)
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -248,6 +254,7 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
         qualify_pa_rate: parseQualifyRate(qualifyPaRate),
         qualify_ip_rate: parseQualifyRate(qualifyIpRate),
         season_start_month: seasonStartMonth,
+        stats_public: statsPublic,
       }),
     }
 
@@ -707,6 +714,34 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
             <p className="text-xs text-[var(--ink-mute)] -mt-3">
               規定打席＝確定した試合数×倍率（例: 10試合×2.0＝20打席）。成績の「規定以上だけ」と、打率・防御率などの並び替えに使います。0にすると全員が規定以上になります。
             </p>
+
+            <div className="border-t border-[var(--line)] pt-4">
+              <label className="flex items-center justify-between gap-4 cursor-pointer">
+                <span className="text-sm font-semibold text-[var(--ink)]">成績を公開する</span>
+                <span className="relative inline-flex shrink-0">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={statsPublic}
+                    onChange={(e) => (e.target.checked ? setConfirmStatsPublic(true) : setStatsPublic(false))}
+                    className="peer sr-only"
+                  />
+                  <span className="w-12 h-7 rounded-full bg-[var(--line)] peer-checked:bg-[var(--green)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--green)]/40 transition-colors" />
+                  <span className="absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                </span>
+              </label>
+              <p className="text-xs text-[var(--ink-mute)] mt-2 leading-relaxed">
+                公開すると、試合結果・チーム成績・個人成績を誰でも見られます。選手は表示名で表示され、本名は公開されません
+              </p>
+              {statsPublic && initialTeam && (
+                <p className="text-xs mt-1">
+                  <a href={`/teams/${initialTeam.id}`} className="text-[var(--green)] underline">
+                    チームページで見る
+                  </a>
+                  <span className="text-[var(--ink-mute)]">（保存すると反映されます）</span>
+                </p>
+              )}
+            </div>
           </Section>
         )}
       </div>
@@ -731,6 +766,30 @@ export default function TeamForm({ initialTeam, cancelHref, children }: Props) {
       </div>
     </form>
     {children && <div className="max-w-2xl mx-auto px-4 pt-5">{children}</div>}
+    <ConfirmDialog
+      open={confirmStatsPublic}
+      title="成績を公開しますか？"
+      description={
+        <div className="space-y-2">
+          <p>試合結果・チーム成績・個人成績を、ログインしていない人も含めて誰でも見られるようになります。検索結果に出ることもあります。選手は表示名で表示され、本名は公開されません。</p>
+          {sameNamePlayers > 0 && (
+            <p className="text-[#A3462B] font-bold">
+              {sameNamePlayers}人の選手は表示名が本名と同じです。
+              <a href="/mypage/players" className="underline font-normal ml-1">
+                選手名簿で表示名を変える
+              </a>
+            </p>
+          )}
+          <p className="text-xs text-[var(--ink-mute)]">「変更を保存する」を押すと公開されます。あとからいつでも非公開に戻せます。</p>
+        </div>
+      }
+      confirmLabel="公開する"
+      onConfirm={() => {
+        setStatsPublic(true)
+        setConfirmStatsPublic(false)
+      }}
+      onClose={() => setConfirmStatsPublic(false)}
+    />
     </div>
   )
 }

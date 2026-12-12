@@ -10,6 +10,7 @@ import type { MatchPost, TeamProfile } from '@/lib/types'
 import PostCard from '@/components/PostCard'
 import TeamAvatar from '@/components/TeamAvatar'
 import LevelBadge from '@/components/LevelBadge'
+import TeamStatsSummary from '@/components/TeamStatsSummary'
 
 const LEVEL_DESCRIPTIONS: Record<string, string> = {
   'A+': 'ガチ草野球チーム。リーグ・大会出場レベル',
@@ -115,6 +116,9 @@ export default async function TeamPage({ params }: Props) {
           </InfoRow>
         )}
       </div>
+
+      {/* 成績を公開しているチームだけ（/teams/[id]/games・stats へのリンク） */}
+      {team.stats_public && <TeamStatsSummary team={team} />}
 
       {hasContact && (
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--line)] overflow-hidden">

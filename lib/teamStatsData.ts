@@ -1,11 +1,12 @@
 // チームの確定した試合を、成績の集計（lib/stats.ts）の形で読む（サーバー専用）。
-// 成績の画面（/mypage/stats）と選手の個人ページ（/mypage/stats/players/[id]）で共通
-import type { createClient } from './supabase/server'
+// 成績の画面（/mypage/stats）と選手の個人ページ（/mypage/stats/players/[id]）、公開ページ（/teams/[id]/...）で共通。
+// 公開ページは匿名クライアントで読む（RLS で成績を公開しているチームの行だけ返る）
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { toLineupRow } from './lineup'
 import type { PlateAppearance, RunnerEvent } from './scoring/types'
 import type { StatsGame } from './stats'
 
-type Supabase = Awaited<ReturnType<typeof createClient>>
+type Supabase = SupabaseClient
 
 // 1回で返る行数には上限（1000行）があるので、ページを分けてすべて読む
 const PAGE = 1000

@@ -36,7 +36,7 @@ export function handednessLabel(player: Pick<Player, 'throws' | 'bats'>) {
 }
 
 // 背番号は '0' と '00' を区別するため、数値→文字数→文字列の順で比べる。背番号なしは最後
-export function comparePlayers(a: Player, b: Player) {
+export function comparePlayers(a: Pick<Player, 'number' | 'display_name'>, b: Pick<Player, 'number' | 'display_name'>) {
   if (a.number !== b.number) {
     if (a.number === null) return 1
     if (b.number === null) return -1

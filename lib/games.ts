@@ -36,13 +36,13 @@ export const GAME_TEXT_LIMITS = {
 
 // 得点は runner_events の to_base = 'H' の行。相手の得点は、合計モードなら回ごとの得点の和
 export function gameScore(
-  game: Pick<Game, 'defense_mode' | 'opponent_innings'>,
+  game: Pick<Game, 'defense_mode'> & { opponent_innings: (number | null)[] },
   runs: { is_offense: boolean }[]
 ): { our: number; opponent: number } {
   const our = runs.filter((r) => r.is_offense).length
   const opponent =
     game.defense_mode === 'summary'
-      ? game.opponent_innings.reduce((sum, v) => sum + (v ?? 0), 0)
+      ? game.opponent_innings.reduce<number>((sum, v) => sum + (v ?? 0), 0)
       : runs.filter((r) => !r.is_offense).length
   return { our, opponent }
 }

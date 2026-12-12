@@ -21,18 +21,22 @@ import {
   type PitchingStats,
   type StatsGame,
 } from '@/lib/stats'
-import type { GameType, Player } from '@/lib/types'
-import TeamStatsRanking from './TeamStatsRanking'
+import type { GameType, PlayerProfile } from '@/lib/types'
+import TeamStatsRanking, { MY_PLAYER_STATS_BASE } from './TeamStatsRanking'
 
 interface Props {
   games: StatsGame[]
-  players: Player[]
+  // 公開ページでは player_profiles（本名なし）
+  players: PlayerProfile[]
   seasonStartMonth: number
   currentSeason: number
   inningsPerGame: number
   // 規定打席・規定投球回の倍率（チーム設定）
   qualifyPaRate: number
   qualifyIpRate: number
+  // 公開ページ（/teams/[id]/stats）用: 選手名のリンク先と、閲覧専用の表示（管理者向けの案内を出さない）
+  playerHrefBase?: string
+  publicView?: boolean
 }
 
 type Tab = 'batting' | 'pitching' | 'team' | 'ranking'
@@ -44,7 +48,17 @@ const CHIP = 'shrink-0 text-[13px] px-3 min-h-9 rounded-full border transition-c
 const chipClass = (active: boolean) =>
   `${CHIP} ${active ? 'bg-[var(--green)] text-[var(--bg)] font-bold border-[var(--green)]' : 'bg-[var(--surface)] text-[var(--ink-sub)] border-[var(--line)]'}`
 
-export default function TeamStatsView({ games, players, seasonStartMonth, currentSeason, inningsPerGame, qualifyPaRate, qualifyIpRate }: Props) {
+export default function TeamStatsView({
+  games,
+  players,
+  seasonStartMonth,
+  currentSeason,
+  inningsPerGame,
+  qualifyPaRate,
+  qualifyIpRate,
+  playerHrefBase = MY_PLAYER_STATS_BASE,
+  publicView,
+}: Props) {
   const seasons = useMemo(() => seasonsOf(games, seasonStartMonth), [games, seasonStartMonth])
   const [season, setSeason] = useState<Season>(seasons.includes(currentSeason) ? currentSeason : (seasons[0] ?? 'all'))
   const [kind, setKind] = useState<Kind>({ type: 'all' })
@@ -96,6 +110,13 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
       : []
 
   if (seasons.length === 0) {
+    if (publicView) {
+      return (
+        <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 text-center">
+          <p className="text-sm text-[var(--ink-sub)]">確定した試合はまだありません</p>
+        </section>
+      )
+    }
     return (
       <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 text-center space-y-4">
         <p className="text-sm text-[var(--ink-sub)]">試合を確定すると成績が出ます</p>
@@ -140,7 +161,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
           })}
         </div>
         {seasonStartMonth !== 1 && season !== 'all' && (
-          <p className="text-xs text-[var(--ink-mute)]">年度は{seasonStartMonth}月始まりです（チーム設定）。</p>
+          <p className="text-xs text-[var(--ink-mute)]">年度は{seasonStartMonth}月始まりです{publicView ? '' : '（チーム設定）'}。</p>
         )}
       </section>
 
@@ -176,7 +197,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
         <TeamTable team={stats.team} />
       ) : tab === 'ranking' ? (
         <div className="space-y-3">
-          <TeamStatsRanking rankings={rankings} playerById={playerById} q={q} />
+          <TeamStatsRanking rankings={rankings} playerById={playerById} q={q} playerHrefBase={playerHrefBase} />
           <p className="text-xs text-[var(--ink-mute)]">
             確定した{filtered.length}試合の成績です。打率・出塁率・OPS は規定打席（{formatQualify(q.pa)}）、防御率・WHIP は
             規定投球回（{formatQualify(q.ip)}）以上の選手が対象で、ほかの部門は全員が対象です。助っ人は含めません。同じ値は同じ順位です。
@@ -227,6 +248,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
               rows={battingRows}
               columns={shownColumns(BATTING_COLUMNS)}
               playerById={playerById}
+              playerHrefBase={playerHrefBase}
               qualified={qualifiedOnly ? null : battingQualified}
               empty={qualifiedOnly && visible(stats.batting).length > 0 ? '規定打席に達した選手はいません。' : '打席の記録はありません。'}
             />
@@ -236,6 +258,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
               rows={pitchingRows}
               columns={shownColumns(PITCHING_COLUMNS)}
               playerById={playerById}
+              playerHrefBase={playerHrefBase}
               qualified={qualifiedOnly ? null : pitchingQualified}
               empty={qualifiedOnly && visible(stats.pitching).length > 0 ? '規定投球回に達した選手はいません。' : '投手の記録はありません。'}
             />
@@ -246,7 +269,7 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
             )}
             {tab === 'pitching' && (
               <p>
-                {detail ? '防御率・奪三振率・与四球率' : '防御率'}は{inningsPerGame}回で換算しています（チーム設定のイニング数）。
+                {detail ? '防御率・奪三振率・与四球率' : '防御率'}は{inningsPerGame}回で換算しています{publicView ? '' : '（チーム設定のイニング数）'}。
               </p>
             )}
             <p>
@@ -289,12 +312,14 @@ function SortableTable<T extends { playerId: string }>({
   rows,
   columns,
   playerById,
+  playerHrefBase,
   qualified,
   empty,
 }: {
   rows: T[]
   columns: Column<T>[]
-  playerById: Map<string, Player>
+  playerById: Map<string, PlayerProfile>
+  playerHrefBase: string
   // 規定に達しているか。率の列で並び替えるとき、達していない選手を下に回す（null なら回さない）
   qualified: ((row: T) => boolean) | null
   empty: string
@@ -373,7 +398,7 @@ function SortableTable<T extends { playerId: string }>({
                   <span className="inline-flex items-center gap-1.5 max-w-[9rem]">
                     {p?.number && <span className="text-xs text-[var(--ink-mute)] tabular-nums">{p.number}</span>}
                     {p ? (
-                      <Link href={`/mypage/stats/players/${p.id}`} className="truncate underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--green)]">
+                      <Link href={`${playerHrefBase}/${p.id}`} className="truncate underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--green)]">
                         {p.display_name}
                       </Link>
                     ) : (

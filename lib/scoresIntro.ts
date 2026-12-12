@@ -38,5 +38,6 @@ export const SCORES_COMPARISON: { feature: string; guest: string; team: string }
   { feature: '選手名簿から選ぶ（登録なしは試合ごとに名前を入力）', guest: '×', team: '◯' },
   { feature: '複数試合の通算成績（打率・防御率など）', guest: '×', team: '◯' },
   { feature: '年度・練習試合・公式戦・大会での絞り込み', guest: '×', team: '◯' },
+  { feature: '成績の公開（試合結果・チーム成績・個人成績のページ）', guest: '×', team: '◯' },
   { feature: '料金', guest: '無料', team: '無料' },
 ]

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { formatEra, formatQualify, formatRate, type Qualification, type RankingCategory, type RankingKey } from '@/lib/stats'
-import type { Player } from '@/lib/types'
+import type { PlayerProfile } from '@/lib/types'
 
 // 値の表示（率は「.333」、防御率・WHIP は「2.57」、数は単位付き）
 const FORMAT: Record<RankingKey, (v: number) => string> = {
@@ -20,18 +20,21 @@ const FORMAT: Record<RankingKey, (v: number) => string> = {
   sv: (v) => `${v}S`,
 }
 
-// 選手の個人ページ（docs/score-spec.md「3. 画面」）
-export const playerStatsPath = (playerId: string) => `/mypage/stats/players/${playerId}`
+// 選手の個人ページ（docs/score-spec.md「3. 画面」）。公開ページは /teams/[id]/players
+export const MY_PLAYER_STATS_BASE = '/mypage/stats/players'
 
 // 成績の「ランキング」タブ。部門ごとに上位3位まで（1位は大きく）
 export default function TeamStatsRanking({
   rankings,
   playerById,
   q,
+  playerHrefBase = MY_PLAYER_STATS_BASE,
 }: {
   rankings: RankingCategory[]
-  playerById: Map<string, Player>
+  playerById: Map<string, PlayerProfile>
   q: Qualification
+  // 選手名のリンク先（{playerHrefBase}/{選手のid}）
+  playerHrefBase?: string
 }) {
   const groups: [RankingCategory['group'], string][] = [
     ['batting', '打撃'],
@@ -46,7 +49,7 @@ export default function TeamStatsRanking({
             {rankings
               .filter((c) => c.group === group)
               .map((c) => (
-                <RankingCard key={c.key} category={c} playerById={playerById} q={q} />
+                <RankingCard key={c.key} category={c} playerById={playerById} q={q} playerHrefBase={playerHrefBase} />
               ))}
           </div>
         </section>
@@ -55,7 +58,17 @@ export default function TeamStatsRanking({
   )
 }
 
-function RankingCard({ category: c, playerById, q }: { category: RankingCategory; playerById: Map<string, Player>; q: Qualification }) {
+function RankingCard({
+  category: c,
+  playerById,
+  q,
+  playerHrefBase,
+}: {
+  category: RankingCategory
+  playerById: Map<string, PlayerProfile>
+  q: Qualification
+  playerHrefBase: string
+}) {
   const format = FORMAT[c.key]
   const first = c.entries.filter((e) => e.rank === 1)
   const rest = c.entries.filter((e) => e.rank > 1)
@@ -80,7 +93,7 @@ function RankingCard({ category: c, playerById, q }: { category: RankingCategory
                 <span className="shrink-0 w-7 h-7 rounded-full bg-[var(--green)] text-white text-sm font-black flex items-center justify-center" aria-label="1位">
                   1
                 </span>
-                <PlayerName player={playerById.get(e.playerId)} playerId={e.playerId} className="text-lg font-black" />
+                <PlayerName player={playerById.get(e.playerId)} href={`${playerHrefBase}/${e.playerId}`} className="text-lg font-black" />
                 <span className="ml-auto shrink-0 text-2xl font-black text-[var(--green)] tabular-nums">{format(e.value)}</span>
               </li>
             ))}
@@ -90,7 +103,7 @@ function RankingCard({ category: c, playerById, q }: { category: RankingCategory
               {rest.map((e) => (
                 <li key={e.playerId} className="flex items-center gap-3 px-3 py-2">
                   <span className="shrink-0 w-7 text-center text-sm font-bold text-[var(--ink-mute)] tabular-nums">{e.rank}位</span>
-                  <PlayerName player={playerById.get(e.playerId)} playerId={e.playerId} className="text-sm font-bold" />
+                  <PlayerName player={playerById.get(e.playerId)} href={`${playerHrefBase}/${e.playerId}`} className="text-sm font-bold" />
                   <span className="ml-auto shrink-0 text-sm font-bold text-[var(--ink-sub)] tabular-nums">{format(e.value)}</span>
                 </li>
               ))}
@@ -102,11 +115,11 @@ function RankingCard({ category: c, playerById, q }: { category: RankingCategory
   )
 }
 
-function PlayerName({ player, playerId, className }: { player: Player | undefined; playerId: string; className: string }) {
+function PlayerName({ player, href, className }: { player: PlayerProfile | undefined; href: string; className: string }) {
   if (!player) return <span className={`${className} text-[var(--ink-mute)] truncate`}>（名簿にない選手）</span>
   return (
     <Link
-      href={playerStatsPath(playerId)}
+      href={href}
       className={`${className} min-w-0 flex items-center gap-1.5 min-h-11 text-[var(--ink)] hover:text-[var(--green)] hover:underline`}
     >
       {player.number && <span className="shrink-0 text-xs font-normal text-[var(--ink-mute)] tabular-nums">{player.number}</span>}

@@ -221,6 +221,9 @@ export interface Player {
   updated_at: string
 }
 
+// 選手の公開情報（player_profiles ビュー）。本名（real_name）を含まない
+export type PlayerProfile = Omit<Player, 'real_name' | 'updated_at'>
+
 export type PlayerInput = Pick<Player, 'real_name' | 'display_name' | 'number' | 'throws' | 'bats' | 'positions' | 'is_helper' | 'active'>
 
 // 試合（games）。team_id が null ならゲストの試合

@@ -18,9 +18,10 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/posts/[id]/edit` | 募集の編集 | `PostForm`、`TeamPostForm` |
 | `/posts/new`、`/posts/quick` | 対戦相手の募集（くわしく／かんたん。登録不要） | `PostForm`、`QuickPostPage` |
 | `/posts/new/helper`、`/posts/new/member` | 助っ人・メンバーの募集（登録チームのみ） | `TeamPostGate`、`TeamPostForm` |
-| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード） | `TeamFilters` |
+| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード）。成績を公開しているチームは「成績」欄（今年度の勝敗・勝率、最近の試合3件、首位打者・最多本塁打・最優秀防御率の1位、公開ページへのリンク） | `TeamFilters`、`TeamStatsSummary` |
+| `/teams/[id]/games`、`/teams/[id]/games/[gameId]`、`/teams/[id]/stats`、`/teams/[id]/players/[playerId]` | 成績を公開しているチーム（`stats_public`）の公開ページ。試合一覧（年度ごと `?year=`、確定した試合だけ）・スコアページ（閲覧だけ）・成績（`TeamStatsView` を `publicView` で）・選手の個人ページ。非公開・ほかのチーム・入力中の試合は404。匿名クライアントで読み、選手は `player_profiles`（本名なし）、出場の行の `guest_name` も外す。index（固有のタイトル・説明文・canonical）。構造化データと OGP 画像はまだない | `PublicTeamHeader`、`PublicGameRow`、`PublicScoreSheet`、`TeamStatsView`、`PlayerStatsView` |
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
-| `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待。編集のときだけ「成績の設定」（`#stats-settings`。1試合のイニング数・規定打席と規定投球回の倍率・年度の開始月。teams の列にそのまま保存） | `TeamForm`、`MembersManager` |
+| `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待。編集のときだけ「成績の設定」（`#stats-settings`。1試合のイニング数・規定打席と規定投球回の倍率・年度の開始月・「成績を公開する」（`stats_public`。オンにするとき確認ダイアログで、表示名が本名と同じ選手の数を出す）。teams の列にそのまま保存） | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
 | `/mypage/games/[id]` | チームの試合のスコアページ（下の「スコアページ」）と、試合情報の編集・削除 | `TeamScoreSheet`、`ScoreSheet`（共通）、`TeamGameManager` |
 | `/mypage/games/import` | この端末のゲストの試合を選択中のチームに取り込む（試合を選ぶ → 打順の名前を名簿に対応づける → 取り込み → 結果）。下の「ゲストの試合の取り込み」 | `GuestGameImporter` |
@@ -80,7 +81,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `statTools.ts`: 計算ツールの入力項目・計算例・`computeTool()`（`statFormulas.ts` の式を使う）と、投球回の入力 `parseInnings()`（「5回1/3」「5 1/3」「5.1」→ アウト数）。`statToolPages.ts` は各ページの文言
 - `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の公開日と更新日（内容を直したら `GUIDE_MODIFIED` を更新）、`guideMetadata()`
 - `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率・奪三振率・与四球率は `innings_per_game` で換算、勝率は引き分けを除く。出塁率・長打率・OPS・WHIP、得点圏打率（`runners_before & 6`）・対右／対左の打率（`opp_pitcher_throws`、左右なしの打席は除く）も出す。得点圏・対左右は打席の記録からだけ計算し、打数0なら null で「-」。式は `statFormulas.ts`）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`、規定 `qualification()`・`isQualifiedBatter()`・`isQualifiedPitcher()`・`formatQualify()`。ランキング `computeRankings()`（打撃: 首位打者・最多本塁打・打点・安打・盗塁・最高出塁率・OPS、投手: 最優秀防御率・最多勝・奪三振・セーブ・最高WHIP（低い順）。上位3位まで、同じ値は同順位で3位に並べば全員。率の部門は規定以上だけで、いなければ `noQualified`。数の部門は0を載せない。`exclude` で助っ人を除く）
-- `teamStatsData.ts`: `loadTeamStatsGames()` チームの確定した試合を成績の集計の形（`StatsGame`）で読む（サーバー専用。成績の画面と選手の個人ページで共通）
+- `teamStatsData.ts`: `loadTeamStatsGames()` チームの確定した試合を成績の集計の形（`StatsGame`）で読む（サーバー専用。成績の画面と選手の個人ページ、公開ページで共通。クライアントは引数で渡す）
+- `publicTeam.ts`: 公開ページの読み込み（サーバー専用、匿名クライアント）。`getPublicTeam()`（`stats_public` のチームだけ、ほかは null）、`getPublicPlayers()`（`player_profiles`）、`getPublicStatsGames()`（`guest_name` を外す）、`publicTeamPaths()`、`statsSettings()`、`gameSummary()`
 - `statColumns.ts`: 成績の表の列（`BATTING_COLUMNS`・`PITCHING_COLUMNS`）。成績の画面と選手の個人ページで共通
 - `playerStats.ts`: 選手の個人ページの集計（純粋な関数。テストあり）。`playerStats()` 期間の成績（`computeStats()` からその選手の行を取り出すので成績の画面と一致）、`seasonTable()` 年度別＋通算、`gameLogs()` 試合ごとの記録、`sprayPoints()`・`filterSpray()`・`sprayShares()` 打球方向の分布図（左・中・右は打球方向の守備位置で分け（左＝三・遊・左、中＝投・捕・中、右＝一・二・右）、位置がなければ本塁からの角度。ゴロ／フライ・ライナーは結果から（安打・失策出塁は種類なし））
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
@@ -234,7 +236,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - runner_events の reason: 打者の動きは安打・凡打が「打球」、四死球が「四死球」、三振・振り逃げが「その他」、失策出塁は「失策」、野選は「野選」、妨害は「妨害」
 - 打順の保存: チームは消した行を delete してから残りを upsert、ゲストは `save_guest_game` で丸ごと入れ替え（`created_at` は送った値が残る）
 - `games.opponent_lineup`（text[]）: 相手の打順の名前。打順番号 = 位置 + 1、名前は任意で末尾の空欄は保存しない。守備を「相手も1打席ずつ」で記録する試合だけで使う
-- `/scores`（紹介ページ）だけ index で sitemap に載せる。`/scores/` の下（試合・作成・編集・入力・打順）は noindex で sitemap から外している（`next-sitemap.config.js` の exclude。`/og/*` の OGP 画像も外す）
+- `/scores`（紹介ページ）だけ index で sitemap に載せる。`/scores/` の下（試合・作成・編集・入力・打順）は noindex で sitemap から外している（`next-sitemap.config.js` の exclude。`/og/*` の OGP 画像も外す）。成績を公開しているチームのページ（チーム・試合一覧・成績・確定した試合・出場した選手）は `app/team-sitemap.xml/route.ts` がアクセス時に作り（1時間ごと）、robots.txt の `additionalSitemaps` から参照する
 - 名簿画面（`/mypage/players`）は `game_lineups(count)` と `player_season_imports(count)` で記録の有無を取り、記録がない選手にだけ削除ボタンを出す（過去データを取り込んだ選手も、削除すると取り込み分が消えるので削除させない）。表示名は必須で、本名と同じなら保存前に公開されることを確認する
 
 ゲストの試合の関数（すべて security definer。`p_token` は編集用トークンの平文で、DB には SHA-256 のハッシュだけ保存）:
@@ -243,7 +245,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `save_guest_game(p_game_id, p_token, p_game, p_lineups, p_plate_appearances, p_runner_events, p_pitching_summaries, p_pitching_decisions, p_expected_updated_at?)` → `(updated_at, conflict)`: 試合を丸ごと保存し、子の行は全部入れ替える。子の行の id はクライアントが決めて送る。`p_expected_updated_at` が今の値と違えば `conflict = true`（保存は後勝ちで行う）。`team_id`、`opponent_team_id`、`source_post_id`、`player_id` は無視する
 - `check_guest_game_token(p_game_id, p_token)`: 編集用リンクのトークンが正しいか
 - `delete_guest_game(p_game_id, p_token)`
-- `get_score_game(p_game_id)` → jsonb（`game`、`lineups`、`plate_appearances`、`runner_events`、`pitching_summaries`、`pitching_decisions`）: `/scores/[id]` 用。ゲストの試合は id を知っていれば誰でも、取り込み済みの試合は `stats_public` か管理者のときだけ。選手名は `lineups[].name`（表示名か guest_name）
+- `get_score_game(p_game_id)` → jsonb（`game`、`lineups`、`plate_appearances`、`runner_events`、`pitching_summaries`、`pitching_decisions`）: `/scores/[id]` 用。ゲストの試合は id を知っていれば誰でも、取り込み済みの試合は `stats_public` か管理者のときだけ。選手名は `lineups[].name`（表示名か guest_name）。チームの試合の出場行（`player_id` あり）は `guest_name` を null にする（トリガー `game_lineups_clear_guest_name`、マイグレーション `20261212000000_public_stats_guest_names.sql`。取り込んだ試合でゲストのときの名前が公開されないように）
 - `list_guest_games(p_game_ids[])`: 端末に保存した試合の一覧（最大50件）。得点も返す。取り込み済みは `imported = true` だけ
 - `import_guest_game(p_game_id, p_token, p_team_id, p_player_map jsonb)`: チームへの取り込み（ログイン必須・管理者のみ）。`p_player_map` は `{ "<game_lineups.id>": "<players.id>" }` で全員分。名簿にない選手は先に `players` に追加しておく。取り込むとトークンは使えなくなる
 - `purge_stale_guest_games()`: pg_cron で毎月3日 03:00（日本時間）に実行。チームに取り込まれず1年更新のないゲストの試合を削除

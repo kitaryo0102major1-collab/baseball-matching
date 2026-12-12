@@ -30,6 +30,8 @@ interface Props {
   seasonStartMonth: number
   currentSeason: number
   inningsPerGame: number
+  // 試合ごとの記録のリンク先（{gameHrefBase}/{試合のid}）。公開ページは /teams/[id]/games
+  gameHrefBase?: string
 }
 
 // 'all' は通算
@@ -41,7 +43,7 @@ const chipClass = (active: boolean) =>
 
 const CARD = 'bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-4 space-y-3'
 
-export default function PlayerStatsView({ playerId, games, seasonStartMonth, currentSeason, inningsPerGame }: Props) {
+export default function PlayerStatsView({ playerId, games, seasonStartMonth, currentSeason, inningsPerGame, gameHrefBase = '/mypage/games' }: Props) {
   const seasons = useMemo(() => playerSeasons(games, playerId, seasonStartMonth), [games, playerId, seasonStartMonth])
   const [season, setSeason] = useState<Season>(seasons.includes(currentSeason) ? currentSeason : (seasons[0] ?? 'all'))
   const opts = { seasonStartMonth, inningsPerGame }
@@ -93,7 +95,7 @@ export default function PlayerStatsView({ playerId, games, seasonStartMonth, cur
         </section>
       )}
 
-      <GameLogs logs={logs} />
+      <GameLogs logs={logs} gameHrefBase={gameHrefBase} />
 
       <SprayChart points={spray} />
     </div>
@@ -229,7 +231,7 @@ function pitchingSummary(p: NonNullable<GameLog['pitching']>) {
   return parts.join(' ')
 }
 
-function GameLogs({ logs }: { logs: GameLog[] }) {
+function GameLogs({ logs, gameHrefBase }: { logs: GameLog[]; gameHrefBase: string }) {
   return (
     <section className={CARD}>
       <h2 className="text-base font-black text-[var(--ink)]">試合ごとの記録</h2>
@@ -239,7 +241,7 @@ function GameLogs({ logs }: { logs: GameLog[] }) {
         <ul className="divide-y divide-[var(--line)] -mx-1">
           {logs.map((l) => (
             <li key={l.gameId}>
-              <Link href={`/mypage/games/${l.gameId}`} className="flex items-start gap-2 px-1 py-3 rounded-lg hover:bg-[var(--bg)] transition-colors">
+              <Link href={`${gameHrefBase}/${l.gameId}`} className="flex items-start gap-2 px-1 py-3 rounded-lg hover:bg-[var(--bg)] transition-colors">
                 <span className="flex-1 min-w-0 space-y-1.5">
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className="text-sm font-bold text-[var(--ink)] tabular-nums">{gameDateLabel(l.date)}</span>
