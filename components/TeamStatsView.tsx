@@ -6,6 +6,7 @@ import { seasonLabel } from '@/lib/games'
 import { comparePlayers } from '@/lib/players'
 import { BATTING_COLUMNS, PITCHING_COLUMNS, type Column } from '@/lib/statColumns'
 import {
+  computeRankings,
   computeStats,
   filterGames,
   formatEra,
@@ -21,6 +22,7 @@ import {
   type StatsGame,
 } from '@/lib/stats'
 import type { GameType, Player } from '@/lib/types'
+import TeamStatsRanking from './TeamStatsRanking'
 
 interface Props {
   games: StatsGame[]
@@ -33,7 +35,7 @@ interface Props {
   qualifyIpRate: number
 }
 
-type Tab = 'batting' | 'pitching' | 'team'
+type Tab = 'batting' | 'pitching' | 'team' | 'ranking'
 // 'all' は通算
 type Season = number | 'all'
 type Kind = { type: 'all' } | { type: 'game'; gameType: GameType } | { type: 'tournament'; name: string }
@@ -80,6 +82,18 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
   const battingRows = visible(stats.batting).filter((b) => !qualifiedOnly || battingQualified(b))
   const pitchingRows = visible(stats.pitching).filter((p) => !qualifiedOnly || pitchingQualified(p))
   const shownColumns = <T,>(columns: Column<T>[]) => columns.filter((c) => detail || !c.detail)
+  // ランキングは助っ人を外す（表示の切替に関係なく）。同じ順位は背番号順
+  const rankings =
+    tab === 'ranking'
+      ? computeRankings(stats, q, {
+          exclude: helperIds,
+          tieOrder: (a, b) => {
+            const pa = playerById.get(a)
+            const pb = playerById.get(b)
+            return pa && pb ? comparePlayers(pa, pb) : pa ? -1 : pb ? 1 : 0
+          },
+        })
+      : []
 
   if (seasons.length === 0) {
     return (
@@ -130,12 +144,13 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
         )}
       </section>
 
-      <div className="grid grid-cols-3 gap-1 bg-[var(--bg)] border border-[var(--line)] rounded-xl p-1" role="tablist">
+      <div className="grid grid-cols-4 gap-1 bg-[var(--bg)] border border-[var(--line)] rounded-xl p-1" role="tablist">
         {(
           [
             ['batting', '打撃'],
             ['pitching', '投手'],
             ['team', 'チーム'],
+            ['ranking', 'ランキング'],
           ] as [Tab, string][]
         ).map(([t, label]) => (
           <button
@@ -159,6 +174,14 @@ export default function TeamStatsView({ games, players, seasonStartMonth, curren
         </p>
       ) : tab === 'team' ? (
         <TeamTable team={stats.team} />
+      ) : tab === 'ranking' ? (
+        <div className="space-y-3">
+          <TeamStatsRanking rankings={rankings} playerById={playerById} q={q} />
+          <p className="text-xs text-[var(--ink-mute)]">
+            確定した{filtered.length}試合の成績です。打率・出塁率・OPS は規定打席（{formatQualify(q.pa)}）、防御率・WHIP は
+            規定投球回（{formatQualify(q.ip)}）以上の選手が対象で、ほかの部門は全員が対象です。助っ人は含めません。同じ値は同じ順位です。
+          </p>
+        </div>
       ) : (
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

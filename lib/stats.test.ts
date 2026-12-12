@@ -9,6 +9,7 @@ import type { PaResult, PlateAppearance, RunnerEvent } from './scoring/types'
 import { computeTool, type StatToolId } from './statTools'
 import { strikeoutsPerGame, walksPerGame } from './statFormulas'
 import {
+  computeRankings,
   computeStats,
   filterGames,
   formatEra,
@@ -20,6 +21,8 @@ import {
   scoringGameOf,
   seasonsOf,
   tournamentsOf,
+  type BattingStats,
+  type PitchingStats,
   type StatsGame,
 } from './stats'
 
@@ -352,5 +355,95 @@ describe('規定打席・規定投球回', () => {
     const q = qualification(5, 0, 0)
     expect(isQualifiedBatter({ pa: 0 }, q)).toBe(true)
     expect(isQualifiedPitcher({ outs: 0 }, q)).toBe(true)
+  })
+})
+
+describe('ランキング', () => {
+  const bat = (playerId: string, v: Partial<BattingStats>): BattingStats => ({
+    playerId, g: 1, pa: 10, ab: 10, h: 0, doubles: 0, triples: 0, hr: 0, tb: 0, rbi: 0, r: 0, so: 0, bb: 0, hbp: 0, sh: 0, sf: 0, sb: 0, cs: 0, gidp: 0, e: 0,
+    avg: null, obp: null, slg: null, ops: null, rispAb: 0, rispH: 0, rispAvg: null, vsRAb: 0, vsRH: 0, vsRAvg: null, vsLAb: 0, vsLH: 0, vsLAvg: null, ...v,
+  })
+  const pit = (playerId: string, v: Partial<PitchingStats>): PitchingStats => ({
+    playerId, g: 1, gs: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 15, bf: 0, h: 0, hr: 0, r: 0, er: 0, so: 0, bb: 0, hbp: 0, era: null, whip: null, k9: null, bb9: null, ...v,
+  })
+  const cat = (rs: ReturnType<typeof computeRankings>, key: string) => rs.find((r) => r.key === key)!
+  // 規定打席 10、規定投球回 5
+  const q = qualification(5, 2, 1)
+
+  it('部門の並び（打撃7・投手5）', () => {
+    const rs = computeRankings({ batting: [], pitching: [] }, q)
+    expect(rs.map((r) => r.title)).toEqual([
+      '首位打者', '最多本塁打', '最多打点', '最多安打', '最多盗塁', '最高出塁率', '最高OPS',
+      '最優秀防御率', '最多勝', '最多奪三振', '最多セーブ', '最高WHIP',
+    ])
+    expect(rs.filter((r) => r.rate).map((r) => r.key)).toEqual(['avg', 'obp', 'ops', 'era', 'whip'])
+  })
+
+  it('上位3位まで、同じ値は同じ順位（3位に並べば全員）', () => {
+    const batting = [
+      bat('A', { hr: 5 }), bat('B', { hr: 5 }), bat('C', { hr: 3 }), bat('D', { hr: 2 }), bat('E', { hr: 2 }), bat('F', { hr: 1 }),
+    ]
+    const hr = cat(computeRankings({ batting, pitching: [] }, q), 'hr')
+    expect(hr.entries.map((e) => [e.rank, e.playerId, e.value])).toEqual([[1, 'A', 5], [1, 'B', 5], [3, 'C', 3]])
+    const many = [bat('A', { hr: 2 }), bat('B', { hr: 1 }), bat('C', { hr: 1 }), bat('D', { hr: 1 })]
+    expect(cat(computeRankings({ batting: many, pitching: [] }, q), 'hr').entries.map((e) => [e.rank, e.playerId])).toEqual([[1, 'A'], [2, 'B'], [2, 'C'], [2, 'D']])
+  })
+
+  it('数の部門は0の選手を載せない', () => {
+    const rs = computeRankings({ batting: [bat('A', { sb: 0 }), bat('B', { sb: 1 })], pitching: [pit('P', { sv: 0 })] }, q)
+    expect(cat(rs, 'sb').entries.map((e) => e.playerId)).toEqual(['B'])
+    expect(cat(rs, 'sv').entries).toEqual([])
+    expect(cat(rs, 'sv').noQualified).toBe(false)
+  })
+
+  it('率の部門は規定以上だけ。数の部門は規定に関係なく全員', () => {
+    const batting = [bat('A', { pa: 3, avg: 0.667, h: 2 }), bat('B', { pa: 10, avg: 0.3, h: 3 }), bat('C', { pa: 12, avg: 0.25, h: 3 })]
+    const rs = computeRankings({ batting, pitching: [] }, q)
+    expect(cat(rs, 'avg').entries.map((e) => e.playerId)).toEqual(['B', 'C'])
+    expect(cat(rs, 'h').entries.map((e) => [e.rank, e.playerId])).toEqual([[1, 'B'], [1, 'C'], [3, 'A']])
+  })
+
+  it('規定に達した選手がいない率の部門', () => {
+    const rs = computeRankings({ batting: [bat('A', { pa: 3, avg: 0.5, h: 1 })], pitching: [pit('P', { outs: 6, era: 0, whip: 0.5, w: 1 })] }, q)
+    for (const key of ['avg', 'obp', 'ops', 'era', 'whip']) {
+      expect(cat(rs, key).noQualified).toBe(true)
+      expect(cat(rs, key).entries).toEqual([])
+    }
+    expect(cat(rs, 'w').entries.map((e) => e.playerId)).toEqual(['P'])
+  })
+
+  it('防御率・WHIP は小さい順', () => {
+    const pitching = [pit('P1', { era: 3.5, whip: 1.4 }), pit('P2', { era: 1.2, whip: 1.1 }), pit('P3', { era: 2, whip: 0.9 }), pit('P4', { era: 0.5, whip: 0.2, outs: 3 })]
+    const rs = computeRankings({ batting: [], pitching }, q)
+    expect(cat(rs, 'era').entries.map((e) => e.playerId)).toEqual(['P2', 'P3', 'P1'])
+    expect(cat(rs, 'whip').entries.map((e) => e.playerId)).toEqual(['P3', 'P2', 'P1'])
+  })
+
+  it('助っ人は対象外。同じ順位の並びは tieOrder（背番号順など）', () => {
+    const batting = [bat('A', { rbi: 2 }), bat('B', { rbi: 2 }), bat('X', { rbi: 9 })]
+    const rs = computeRankings({ batting, pitching: [] }, q, { exclude: new Set(['X']), tieOrder: (a, b) => b.localeCompare(a) })
+    expect(cat(rs, 'rbi').entries.map((e) => [e.rank, e.playerId])).toEqual([[1, 'B'], [1, 'A']])
+  })
+
+  it('小数の誤差で同じ値を別の順位にしない（OPS）', () => {
+    const batting = [bat('A', { ops: 0.1 + 0.2 }), bat('B', { ops: 0.3 })]
+    expect(cat(computeRankings({ batting, pitching: [] }, q), 'ops').entries.map((e) => e.rank)).toEqual([1, 1])
+  })
+
+  it('computeStats の集計から作る（確定した試合の打撃・投手）', () => {
+    const rows = lineupFor('rk')
+    const g = makeGame({ id: 'rk', opponent_innings: [0] }, rows, ['本塁打', '単打', '本塁打', ...K3], {
+      summaries: [{ lineup_id: 'rk-A', order_no: 1, outs: 3, bf: 3, h: 0, r: 0, er: 0, bb: 0, hbp: 0, so: 2, hr: 0 }],
+      decisions: [{ lineup_id: 'rk-A', decision: 'W' }],
+    })
+    const stats = computeStats([g], 7)
+    const rs = computeRankings(stats, qualification(1, 1, 1))
+    // A: 本塁打（1打点）、B: 単打、C: 本塁打（2打点）
+    expect(cat(rs, 'hr').entries.map((e) => [e.rank, e.playerId])).toEqual([[1, 'A'], [1, 'C']])
+    expect(cat(rs, 'rbi').entries.map((e) => [e.rank, e.playerId, e.value])).toEqual([[1, 'C', 2], [2, 'A', 1]])
+    expect(cat(rs, 'avg').entries.map((e) => [e.rank, e.playerId])).toEqual([[1, 'A'], [1, 'B'], [1, 'C']])
+    expect(cat(rs, 'w').entries).toEqual([{ rank: 1, playerId: 'A', value: 1 }])
+    expect(cat(rs, 'so').entries[0]).toMatchObject({ playerId: 'A', value: 2 })
+    expect(cat(rs, 'era').entries[0]).toMatchObject({ playerId: 'A', value: 0 })
   })
 })

@@ -347,3 +347,100 @@ export function formatQualify(n: number): string {
   const r = Math.round(n * 10) / 10
   return Number.isInteger(r) ? String(r) : r.toFixed(1)
 }
+
+// ---- ランキング（docs/score-spec.md 決定事項3・15） ----
+// - 各部門の上位3位まで。同じ値は同じ順位（1位が2人なら次は3位）。3位に並んだ選手は全員入れる
+// - 率の部門（打率・出塁率・OPS・防御率・WHIP）は規定以上の選手だけ、数の部門は全員（0は載せない）
+// - 助っ人は対象外（exclude に渡す）
+export type RankingKey = 'avg' | 'hr' | 'rbi' | 'h' | 'sb' | 'obp' | 'ops' | 'era' | 'w' | 'so' | 'sv' | 'whip'
+
+export interface RankingEntry {
+  rank: number
+  playerId: string
+  value: number
+}
+
+export interface RankingCategory {
+  key: RankingKey
+  group: 'batting' | 'pitching'
+  // 部門名「首位打者」と、値の名前「打率」
+  title: string
+  label: string
+  // 率の部門（規定以上だけが対象）
+  rate: boolean
+  // 小さいほど上（防御率・WHIP）
+  ascending: boolean
+  entries: RankingEntry[]
+  // 率の部門で、規定に達した選手が1人もいない
+  noQualified: boolean
+}
+
+interface RankingDef<T> {
+  key: RankingKey
+  title: string
+  label: string
+  value: (s: T) => number | null
+  rate?: boolean
+  ascending?: boolean
+}
+
+const BATTING_RANKINGS: RankingDef<BattingStats>[] = [
+  { key: 'avg', title: '首位打者', label: '打率', value: (b) => b.avg, rate: true },
+  { key: 'hr', title: '最多本塁打', label: '本塁打', value: (b) => b.hr },
+  { key: 'rbi', title: '最多打点', label: '打点', value: (b) => b.rbi },
+  { key: 'h', title: '最多安打', label: '安打', value: (b) => b.h },
+  { key: 'sb', title: '最多盗塁', label: '盗塁', value: (b) => b.sb },
+  { key: 'obp', title: '最高出塁率', label: '出塁率', value: (b) => b.obp, rate: true },
+  { key: 'ops', title: '最高OPS', label: 'OPS', value: (b) => b.ops, rate: true },
+]
+
+const PITCHING_RANKINGS: RankingDef<PitchingStats>[] = [
+  { key: 'era', title: '最優秀防御率', label: '防御率', value: (p) => p.era, rate: true, ascending: true },
+  { key: 'w', title: '最多勝', label: '勝', value: (p) => p.w },
+  { key: 'so', title: '最多奪三振', label: '奪三振', value: (p) => p.so },
+  { key: 'sv', title: '最多セーブ', label: 'セーブ', value: (p) => p.sv },
+  { key: 'whip', title: '最高WHIP', label: 'WHIP', value: (p) => p.whip, rate: true, ascending: true },
+]
+
+export const RANKING_TOP = 3
+
+// 小数の誤差（OPS＝出塁率＋長打率の足し算など）で、同じ値を別の順位にしない
+const SAME = 1e-9
+
+function rankCategory<T extends { playerId: string }>(
+  def: RankingDef<T>,
+  group: RankingCategory['group'],
+  rows: T[],
+  qualified: (s: T) => boolean,
+  tieOrder: (a: string, b: string) => number
+): RankingCategory {
+  const rate = !!def.rate
+  const ascending = !!def.ascending
+  const pool = rows.filter((s) => !rate || qualified(s))
+  const valued = pool
+    .map((s) => ({ playerId: s.playerId, value: def.value(s) }))
+    .filter((e): e is { playerId: string; value: number } => e.value !== null && (rate || e.value > 0))
+    .sort((a, b) => (Math.abs(a.value - b.value) < SAME ? tieOrder(a.playerId, b.playerId) : ascending ? a.value - b.value : b.value - a.value))
+  const entries: RankingEntry[] = []
+  valued.forEach((e, i) => {
+    const prev = entries[i - 1]
+    const rank = prev && Math.abs(prev.value - e.value) < SAME ? prev.rank : i + 1
+    if (rank <= RANKING_TOP) entries.push({ rank, ...e })
+  })
+  return { key: def.key, group, title: def.title, label: def.label, rate, ascending, entries, noQualified: rate && pool.length === 0 }
+}
+
+export function computeRankings(
+  stats: { batting: BattingStats[]; pitching: PitchingStats[] },
+  q: Qualification,
+  options: { exclude?: Set<string>; tieOrder?: (a: string, b: string) => number } = {}
+): RankingCategory[] {
+  const exclude = options.exclude ?? new Set<string>()
+  const tieOrder = options.tieOrder ?? ((a, b) => a.localeCompare(b))
+  const batting = stats.batting.filter((b) => !exclude.has(b.playerId))
+  const pitching = stats.pitching.filter((p) => !exclude.has(p.playerId))
+  return [
+    ...BATTING_RANKINGS.map((d) => rankCategory(d, 'batting', batting, (b) => isQualifiedBatter(b, q), tieOrder)),
+    ...PITCHING_RANKINGS.map((d) => rankCategory(d, 'pitching', pitching, (p) => isQualifiedPitcher(p, q), tieOrder)),
+  ]
+}
