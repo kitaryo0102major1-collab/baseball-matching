@@ -6,9 +6,11 @@ import { supabase } from './supabase'
 import { DEFAULT_INNINGS, DEFAULT_QUALIFY_IP_RATE, DEFAULT_QUALIFY_PA_RATE, gameResult, gameScore, seasonYear } from './games'
 import { todayJST } from './dates'
 import { loadTeamStatsGames } from './teamStatsData'
-import type { LineupRow } from './lineup'
+import type { PitchingDecisionRow, PitchingSummaryRow } from './gameRecords'
+import { toLineupRow, type LineupRow } from './lineup'
+import type { PlateAppearance, RunnerEvent } from './scoring/types'
 import type { StatsGame } from './stats'
-import type { PlayerProfile, TeamProfile } from './types'
+import type { Game, PlayerProfile, TeamProfile } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -78,3 +80,42 @@ export function gameSummary(sg: StatsGame) {
 export type GameSummary = ReturnType<typeof gameSummary>
 
 export const RESULT_LABELS = { 勝: '勝ち', 敗: '負け', 分: '引き分け' } as const
+
+// 公開チームの確定した試合を1件、記録ごと読む（入力中の試合・ほかのチームの試合・非公開のチームは null → 404）。
+// 試合ページと OGP 画像で共通。games.memo（チームのメモ）は公開ページに出さない
+export const getPublicGame = cache(async (teamId: string, gameId: string) => {
+  if (!isUuid(gameId)) return null
+  const team = await getPublicTeam(teamId)
+  if (!team) return null
+  const { data } = await supabase.from('games').select('*').eq('id', gameId).eq('team_id', team.id).eq('status', '確定').maybeSingle()
+  if (!data) return null
+  const game = { ...(data as Game), memo: null }
+
+  const [{ data: lineups }, { data: pas }, { data: events }, { data: summaries }, { data: decisions }] = await Promise.all([
+    supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),
+    supabase.from('plate_appearances').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
+    supabase.from('runner_events').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
+    supabase.from('pitching_summaries').select('*').eq('game_id', game.id).order('order_no', { ascending: true }),
+    supabase.from('pitching_decisions').select('*').eq('game_id', game.id),
+  ])
+  const runnerEvents = (events ?? []) as RunnerEvent[]
+  const score = gameScore(game, runnerEvents.filter((e) => e.to_base === 'H'))
+  return {
+    team,
+    game,
+    score,
+    result: gameResult(game, score),
+    rows: (lineups ?? []).map(toLineupRow).map(withoutGuestName),
+    pas: (pas ?? []) as PlateAppearance[],
+    events: runnerEvents,
+    summaries: (summaries ?? []) as PitchingSummaryRow[],
+    decisions: (decisions ?? []) as PitchingDecisionRow[],
+  }
+})
+
+// 公開ページの OGP 画像の URL。v は内容が変わったときに SNS のキャッシュを使わせないため
+export const publicOgPaths = (teamId: string) => ({
+  team: (v: string) => `/og/teams/${teamId}?v=${encodeURIComponent(v)}`,
+  stats: (v: string) => `/og/teams/${teamId}/stats?v=${encodeURIComponent(v)}`,
+  game: (gameId: string, v: string) => `/og/teams/${teamId}/games/${gameId}?v=${encodeURIComponent(v)}`,
+})

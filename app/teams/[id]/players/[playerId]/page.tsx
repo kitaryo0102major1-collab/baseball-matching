@@ -3,8 +3,10 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { handednessLabel, positionLabel } from '@/lib/players'
-import { getPublicPlayers, getPublicStatsGames, getPublicTeam, isUuid, publicTeamPaths, statsSettings } from '@/lib/publicTeam'
+import { getPublicPlayers, getPublicStatsGames, getPublicTeam, isUuid, publicOgPaths, publicTeamPaths, statsSettings } from '@/lib/publicTeam'
+import { breadcrumbLd, publicTeamCrumbs } from '@/lib/publicTeamJsonLd'
 import { pageMetadata } from '@/lib/seo'
+import JsonLd from '@/components/JsonLd'
 import PlayerStatsView from '@/components/PlayerStatsView'
 import PublicTeamHeader from '@/components/PublicTeamHeader'
 import ScoresPromo from '@/components/PublicScoresPromo'
@@ -32,6 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${player.display_name}の成績（${team.name}）`,
     description: `草野球チーム「${team.name}」の${player.display_name}${number}の成績です。打率・OPS などの打撃成績、防御率などの投手成績、年度別の成績、試合ごとの記録、打球方向の分布を見られます。`,
     path: publicTeamPaths(team.id).player(player.id),
+    image: publicOgPaths(team.id).team(team.updated_at),
   })
 }
 
@@ -48,10 +51,12 @@ export default async function PublicPlayerPage({ params }: Props) {
   const s = statsSettings(team)
   const hand = handednessLabel(player)
   const positions = player.positions.map(positionLabel).join('・')
+  const crumbs = publicTeamCrumbs(team, [{ name: '成績', path: paths.stats }, { name: player.display_name }])
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
-      <PublicTeamHeader team={team} current={null} title="選手の成績" />
+      <JsonLd data={breadcrumbLd(crumbs, paths.player(player.id))} />
+      <PublicTeamHeader team={team} current={null} title="選手の成績" crumbs={crumbs} />
 
       <div className="flex items-center gap-3">
         <span className="w-14 h-14 shrink-0 rounded-full border-2 border-[var(--green)] flex items-center justify-center text-lg font-black text-[var(--green)] tabular-nums">

@@ -1,15 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { cache } from 'react'
-import { supabase } from '@/lib/supabase'
-import { gameDateLabel, gameResult, gameScore } from '@/lib/games'
-import type { PitchingDecisionRow, PitchingSummaryRow } from '@/lib/gameRecords'
-import { toLineupRow } from '@/lib/lineup'
-import { getPublicPlayers, getPublicTeam, isUuid, publicTeamPaths, RESULT_LABELS, withoutGuestName } from '@/lib/publicTeam'
-import type { PlateAppearance, RunnerEvent } from '@/lib/scoring/types'
+import { gameDateLabel } from '@/lib/games'
+import { getPublicGame, getPublicPlayers, publicOgPaths, publicTeamPaths, RESULT_LABELS } from '@/lib/publicTeam'
+import { breadcrumbLd, publicTeamCrumbs, sportsEventLd } from '@/lib/publicTeamJsonLd'
 import { pageMetadata } from '@/lib/seo'
-import type { Game } from '@/lib/types'
+import JsonLd from '@/components/JsonLd'
 import PublicScoreSheet from '@/components/PublicScoreSheet'
 import PublicTeamHeader from '@/components/PublicTeamHeader'
 import ScoresPromo from '@/components/PublicScoresPromo'
@@ -18,19 +14,9 @@ interface Props {
   params: Promise<{ id: string; gameId: string }>
 }
 
-// 公開チームの確定した試合だけ（入力中の試合・ほかのチームの試合は null → 404）
-const getPublicGame = cache(async (teamId: string, gameId: string) => {
-  if (!isUuid(gameId)) return null
-  const team = await getPublicTeam(teamId)
-  if (!team) return null
-  const { data } = await supabase.from('games').select('*').eq('id', gameId).eq('team_id', team.id).eq('status', '確定').maybeSingle()
-  const game = data as Game | null
-  if (!game) return null
-  // 得点（to_base = 'H' の行）はタイトル・説明文にも使う
-  const { data: runs } = await supabase.from('runner_events').select('is_offense').eq('game_id', game.id).eq('to_base', 'H')
-  const score = gameScore(game, (runs ?? []) as { is_offense: boolean }[])
-  return { team, game, score, result: gameResult(game, score) }
-})
+// OGP 画像（スコアボード）。試合を直したら updated_at が変わり、別の URL になる
+const ogImagePath = (teamId: string, game: { id: string; updated_at: string }) => publicOgPaths(teamId).game(game.id, String(Date.parse(game.updated_at)))
+const gameLabel = (game: { game_date: string; opponent_name: string }) => `${gameDateLabel(game.game_date)} vs ${game.opponent_name}`
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, gameId } = await params
@@ -46,6 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       game.venue ? `会場は${game.venue}。` : ''
     }回ごとの得点（スコアボード）と、打撃成績・投手成績を掲載しています。`,
     path: publicTeamPaths(team.id).game(game.id),
+    image: ogImagePath(team.id, game),
   })
 }
 
@@ -54,19 +41,11 @@ export default async function PublicTeamGamePage({ params }: Props) {
   const { id, gameId } = await params
   const found = await getPublicGame(id, gameId)
   if (!found) notFound()
-  const { team, game } = found
+  const { team, game, score, result, rows, pas, events, summaries, decisions } = found
   const paths = publicTeamPaths(team.id)
-
-  const [players, { data: lineups }, { data: pas }, { data: events }, { data: summaries }, { data: decisions }] = await Promise.all([
-    getPublicPlayers(team.id),
-    supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),
-    supabase.from('plate_appearances').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
-    supabase.from('runner_events').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
-    supabase.from('pitching_summaries').select('*').eq('game_id', game.id).order('order_no', { ascending: true }),
-    supabase.from('pitching_decisions').select('*').eq('game_id', game.id),
-  ])
-
-  const rows = (lineups ?? []).map(toLineupRow).map(withoutGuestName)
+  const players = await getPublicPlayers(team.id)
+  const crumbs = publicTeamCrumbs(team, [{ name: '試合結果', path: paths.games }, { name: gameLabel(game) }])
+  const resultLabel = result === '分' ? '引き分け' : `${team.name}の${RESULT_LABELS[result]}`
   const playerById = new Map(players.map((p) => [p.id, p]))
   // 選手名は表示名だけ（助っ人は印付き）
   const names: Record<string, string> = {}
@@ -81,17 +60,23 @@ export default async function PublicTeamGamePage({ params }: Props) {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
-      <PublicTeamHeader team={team} current={null} title={`vs ${game.opponent_name}`} />
+      <JsonLd
+        data={[
+          sportsEventLd({ team, game, score, resultLabel, image: ogImagePath(team.id, game) }),
+          breadcrumbLd(crumbs, paths.game(game.id)),
+        ]}
+      />
+      <PublicTeamHeader team={team} current={null} title={`vs ${game.opponent_name}`} crumbs={crumbs} />
 
       <PublicScoreSheet
         game={game}
         teamName={team.name}
         rows={rows}
         names={names}
-        pas={(pas ?? []) as PlateAppearance[]}
-        events={(events ?? []) as RunnerEvent[]}
-        summaries={(summaries ?? []) as PitchingSummaryRow[]}
-        decisions={(decisions ?? []) as PitchingDecisionRow[]}
+        pas={pas}
+        events={events}
+        summaries={summaries}
+        decisions={decisions}
       />
 
       {appeared.length > 0 && (

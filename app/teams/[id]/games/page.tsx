@@ -2,10 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { seasonLabel, seasonYear } from '@/lib/games'
-import { gameSummary, getPublicStatsGames, getPublicTeam, publicTeamPaths, statsSettings } from '@/lib/publicTeam'
+import { gameSummary, getPublicStatsGames, getPublicTeam, publicOgPaths, publicTeamPaths, statsSettings } from '@/lib/publicTeam'
+import { breadcrumbLd, publicTeamCrumbs } from '@/lib/publicTeamJsonLd'
 import { pageMetadata } from '@/lib/seo'
 import type { StatsGame } from '@/lib/stats'
 import type { TeamProfile } from '@/lib/types'
+import JsonLd from '@/components/JsonLd'
 import PublicGameRow from '@/components/PublicGameRow'
 import PublicTeamHeader from '@/components/PublicTeamHeader'
 import ScoresPromo from '@/components/PublicScoresPromo'
@@ -42,6 +44,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title: `${team.name}の試合結果（${label}）`,
     description: `${area}の草野球チーム「${team.name}」の${label}の試合結果です。${summary}日付・対戦相手・スコア・勝敗と、各試合のスコアボード・打撃成績・投手成績を見られます。`,
     path: isDefault ? paths.games : `${paths.games}?year=${season}`,
+    image: publicOgPaths(team.id).team(team.updated_at),
   })
 }
 
@@ -61,10 +64,12 @@ export default async function PublicTeamGamesPage({ params, searchParams }: Prop
     .reverse()
   const record = { 勝: 0, 敗: 0, 分: 0 }
   for (const g of games) record[g.result]++
+  const crumbs = publicTeamCrumbs(team, [{ name: '試合結果' }])
 
   return (
     <div className="max-w-md mx-auto px-4 py-8 space-y-5">
-      <PublicTeamHeader team={team} current="games" title="試合結果" />
+      <JsonLd data={breadcrumbLd(crumbs, paths.games)} />
+      <PublicTeamHeader team={team} current="games" title="試合結果" crumbs={crumbs} />
 
       <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-4 space-y-4">
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="年度">

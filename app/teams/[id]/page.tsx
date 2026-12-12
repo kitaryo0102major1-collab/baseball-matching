@@ -11,6 +11,8 @@ import PostCard from '@/components/PostCard'
 import TeamAvatar from '@/components/TeamAvatar'
 import LevelBadge from '@/components/LevelBadge'
 import TeamStatsSummary from '@/components/TeamStatsSummary'
+import JsonLd from '@/components/JsonLd'
+import { sportsTeamLd } from '@/lib/publicTeamJsonLd'
 
 const LEVEL_DESCRIPTIONS: Record<string, string> = {
   'A+': 'ガチ草野球チーム。リーグ・大会出場レベル',
@@ -63,6 +65,8 @@ export default async function TeamPage({ params }: Props) {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
+      {/* 成績を公開しているチームだけ SportsTeam */}
+      {team.stats_public && <JsonLd data={sportsTeamLd(team)} />}
       <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5">
         <div className="flex items-center gap-4">
           <TeamAvatar name={team.name} logoUrl={team.logo_url} size={72} />

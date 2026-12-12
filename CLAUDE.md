@@ -18,8 +18,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/posts/[id]/edit` | 募集の編集 | `PostForm`、`TeamPostForm` |
 | `/posts/new`、`/posts/quick` | 対戦相手の募集（くわしく／かんたん。登録不要） | `PostForm`、`QuickPostPage` |
 | `/posts/new/helper`、`/posts/new/member` | 助っ人・メンバーの募集（登録チームのみ） | `TeamPostGate`、`TeamPostForm` |
-| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード）。成績を公開しているチームは「成績」欄（今年度の勝敗・勝率、最近の試合3件、首位打者・最多本塁打・最優秀防御率の1位、公開ページへのリンク） | `TeamFilters`、`TeamStatsSummary` |
-| `/teams/[id]/games`、`/teams/[id]/games/[gameId]`、`/teams/[id]/stats`、`/teams/[id]/players/[playerId]` | 成績を公開しているチーム（`stats_public`）の公開ページ。試合一覧（年度ごと `?year=`、確定した試合だけ）・スコアページ（閲覧だけ）・成績（`TeamStatsView` を `publicView` で）・選手の個人ページ。非公開・ほかのチーム・入力中の試合は404。匿名クライアントで読み、選手は `player_profiles`（本名なし）、出場の行の `guest_name` も外す。index（固有のタイトル・説明文・canonical）。構造化データと OGP 画像はまだない | `PublicTeamHeader`、`PublicGameRow`、`PublicScoreSheet`、`TeamStatsView`、`PlayerStatsView` |
+| `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード）。成績を公開しているチームは「成績」欄（今年度の勝敗・勝率、最近の試合3件、首位打者・最多本塁打・最優秀防御率の1位、公開ページへのリンク）と構造化データ SportsTeam | `TeamFilters`、`TeamStatsSummary` |
+| `/teams/[id]/games`、`/teams/[id]/games/[gameId]`、`/teams/[id]/stats`、`/teams/[id]/players/[playerId]` | 成績を公開しているチーム（`stats_public`）の公開ページ。試合一覧（年度ごと `?year=`、確定した試合だけ）・スコアページ（閲覧だけ）・成績（`TeamStatsView` を `publicView` で）・選手の個人ページ。非公開・ほかのチーム・入力中の試合は404。匿名クライアントで読み、選手は `player_profiles`（本名なし）、出場の行の `guest_name` も外す。index（固有のタイトル・説明文・canonical）。パンくずと構造化データ（`lib/publicTeamJsonLd.ts`。試合は SportsEvent（先攻＝awayTeam、後攻＝homeTeam）と BreadcrumbList、ほかは BreadcrumbList）。OGP 画像は `/og/teams/[id]`（試合一覧・選手ページ共通）・`/og/teams/[id]/stats`・`/og/teams/[id]/games/[gameId]`（スコアボード）で、公開ページと同じ条件で読めなければ 404。キャッシュしない（非公開にするとすぐ 404）。URL の `?v=` は内容が変わったら変える（試合は updated_at、成績は日付、共通はチームの updated_at） | `PublicTeamHeader`、`PublicGameRow`、`PublicScoreSheet`、`TeamStatsView`、`PlayerStatsView` |
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
 | `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待。編集のときだけ「成績の設定」（`#stats-settings`。1試合のイニング数・規定打席と規定投球回の倍率・年度の開始月・「成績を公開する」（`stats_public`。オンにするとき確認ダイアログで、表示名が本名と同じ選手の数を出す）。teams の列にそのまま保存） | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
@@ -65,6 +65,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `visitor.ts`: 端末ごとのランダムID（localStorage の `visitor_id`）。`getVisitorId()` は読むだけ、`getOrCreateVisitorId()` はなければ作って保存する。localStorage が使えないときはどちらも null を返すので、呼び出し側は記録を省く
 - `seo.ts`: `pageMetadata()`。canonical と OG を毎回まとめて指定する（子の `openGraph` は親を丸ごと置き換えるため）。`absoluteTitle` で「| 草野球マッチ」を付けずにそのまま使い、`image` でページ専用の OGP 画像にする
 - `ogFont.ts`: OGP 画像用の日本語フォントの読み込み `loadJapaneseFont()`
+- `og/`: OGP 画像・シェア画像の部品（ImageResponse 用）。`brand.tsx` 色・ロゴ `BrandMark`・文字の幅の見積もり `fitText()`／`fitFontSize()`（Satori は文字幅を測れないので、長いチーム名は文字数で切る）・`ogImage()`（使う文字だけフォントを読む）。`scoreboardImage.tsx` スコアボードの画像 `scoreboardImage()` と、試合の記録から作る `scoreboardFromRecords()`（シェア画像でも使う）。`teamImages.tsx` 公開チームの共通画像・成績の画像
+- `publicTeamJsonLd.ts`: 公開チームのページのパンくず `publicTeamCrumbs()` と構造化データ（`sportsTeamLd()`・`sportsEventLd()`・`breadcrumbLd()`）。出力は `components/JsonLd.tsx`（`<` をエスケープする）
 - `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲・チーム設定「成績の設定」の初期値と範囲）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
   - `notation.ts`: `plateNotation()` 打席の短い表記（「右安」「遊ゴ」「三振」「四球」「左本」「左２」「中飛」「遊失」など。位置は打球方向、なければ守備者の並びの最初）
@@ -82,7 +84,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の公開日と更新日（内容を直したら `GUIDE_MODIFIED` を更新）、`guideMetadata()`
 - `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率・奪三振率・与四球率は `innings_per_game` で換算、勝率は引き分けを除く。出塁率・長打率・OPS・WHIP、得点圏打率（`runners_before & 6`）・対右／対左の打率（`opp_pitcher_throws`、左右なしの打席は除く）も出す。得点圏・対左右は打席の記録からだけ計算し、打数0なら null で「-」。式は `statFormulas.ts`）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`、規定 `qualification()`・`isQualifiedBatter()`・`isQualifiedPitcher()`・`formatQualify()`。ランキング `computeRankings()`（打撃: 首位打者・最多本塁打・打点・安打・盗塁・最高出塁率・OPS、投手: 最優秀防御率・最多勝・奪三振・セーブ・最高WHIP（低い順）。上位3位まで、同じ値は同順位で3位に並べば全員。率の部門は規定以上だけで、いなければ `noQualified`。数の部門は0を載せない。`exclude` で助っ人を除く）
 - `teamStatsData.ts`: `loadTeamStatsGames()` チームの確定した試合を成績の集計の形（`StatsGame`）で読む（サーバー専用。成績の画面と選手の個人ページ、公開ページで共通。クライアントは引数で渡す）
-- `publicTeam.ts`: 公開ページの読み込み（サーバー専用、匿名クライアント）。`getPublicTeam()`（`stats_public` のチームだけ、ほかは null）、`getPublicPlayers()`（`player_profiles`）、`getPublicStatsGames()`（`guest_name` を外す）、`publicTeamPaths()`、`statsSettings()`、`gameSummary()`
+- `publicTeam.ts`: 公開ページの読み込み（サーバー専用、匿名クライアント）。`getPublicTeam()`（`stats_public` のチームだけ、ほかは null）、`getPublicPlayers()`（`player_profiles`）、`getPublicStatsGames()`（`guest_name` を外す）、`getPublicGame()`（試合1件を記録ごと。`memo` は外す）、`publicTeamPaths()`、`publicOgPaths()`、`statsSettings()`、`gameSummary()`
 - `statColumns.ts`: 成績の表の列（`BATTING_COLUMNS`・`PITCHING_COLUMNS`）。成績の画面と選手の個人ページで共通
 - `playerStats.ts`: 選手の個人ページの集計（純粋な関数。テストあり）。`playerStats()` 期間の成績（`computeStats()` からその選手の行を取り出すので成績の画面と一致）、`seasonTable()` 年度別＋通算、`gameLogs()` 試合ごとの記録、`sprayPoints()`・`filterSpray()`・`sprayShares()` 打球方向の分布図（左・中・右は打球方向の守備位置で分け（左＝三・遊・左、中＝投・捕・中、右＝一・二・右）、位置がなければ本塁からの角度。ゴロ／フライ・ライナーは結果から（安打・失策出塁は種類なし））
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
