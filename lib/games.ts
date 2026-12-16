@@ -31,11 +31,32 @@ export const MAX_LINEUP_SIZE = 30
 export const TEAM_CATEGORIES: TeamCategory[] = ['一般', '学童', '中学', 'その他']
 // 球数を数える区分（新しい試合の初期値を「1球ずつ」にする）
 export const YOUTH_CATEGORIES: TeamCategory[] = ['学童', '中学']
-export const PITCH_COUNT_MODES: { value: PitchCountMode; label: string }[] = [
-  { value: 'none', label: '数えない' },
-  { value: 'per_pitch', label: '1球ずつ' },
-  { value: 'per_pa', label: '打席ごと' },
+export const TEAM_CATEGORY_LABELS: Record<TeamCategory, string> = {
+  一般: '一般',
+  学童: '学童（小学生）',
+  中学: '中学',
+  その他: 'その他',
+}
+export function isYouthCategory(category: TeamCategory | null | undefined) {
+  return !!category && YOUTH_CATEGORIES.includes(category)
+}
+export const PITCH_COUNT_MODES: { value: PitchCountMode; label: string; description: string }[] = [
+  { value: 'none', label: '数えない', description: '球数は記録しません' },
+  { value: 'per_pitch', label: '1球ずつ', description: 'ボール・ストライク・ファウル・打球を1球ずつ入れます（カウントも出ます）' },
+  { value: 'per_pa', label: '打席ごと', description: '打席の結果と一緒に、その打席の球数を入れます' },
 ]
+// 新しい試合の球数の数え方の初期値（学童・中学は1球ずつ）
+export function defaultPitchCountMode(category: TeamCategory | null | undefined): PitchCountMode {
+  return isYouthCategory(category) ? 'per_pitch' : 'none'
+}
+// 学年（players.grade）の表示
+export const GRADES: { value: number; label: string }[] = [
+  ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: `小${n}` })),
+  ...[1, 2, 3].map((n) => ({ value: n + 6, label: `中${n}` })),
+]
+export function gradeLabel(grade: number | null | undefined) {
+  return GRADES.find((g) => g.value === grade)?.label ?? null
+}
 // 区分を選んだときに入れる球数の上限（null は警告なし）。団体・大会で違うのでチームで変えられる
 export const PITCH_LIMIT_PRESETS: Record<
   TeamCategory,

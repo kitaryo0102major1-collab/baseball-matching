@@ -21,7 +21,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/teams`、`/teams/[id]` | チーム一覧・公開プロフィール（下部に /scores へのカード）。成績を公開しているチームは「成績」欄（今年度の勝敗・勝率、最近の試合3件、首位打者・最多本塁打・最優秀防御率の1位、公開ページへのリンク）と構造化データ SportsTeam | `TeamFilters`、`TeamStatsSummary` |
 | `/teams/[id]/games`、`/teams/[id]/games/[gameId]`、`/teams/[id]/stats`、`/teams/[id]/players/[playerId]` | 成績を公開しているチーム（`stats_public`）の公開ページ。試合一覧（年度ごと `?year=`、確定した試合だけ）・スコアページ（閲覧だけ）・成績（`TeamStatsView` を `publicView` で）・選手の個人ページ。非公開・ほかのチーム・入力中の試合は404。匿名クライアントで読み、選手は `player_profiles`（本名なし）、出場の行の `guest_name` も外す。index（固有のタイトル・説明文・canonical）。パンくずと構造化データ（`lib/publicTeamJsonLd.ts`。試合は SportsEvent（先攻＝awayTeam、後攻＝homeTeam）と BreadcrumbList、ほかは BreadcrumbList）。OGP 画像は `/og/teams/[id]`（試合一覧・選手ページ共通）・`/og/teams/[id]/stats`・`/og/teams/[id]/games/[gameId]`（スコアボード）で、公開ページと同じ条件で読めなければ 404。キャッシュしない（非公開にするとすぐ 404）。URL の `?v=` は内容が変わったら変える（試合は updated_at、成績は日付、共通はチームの updated_at） | `PublicTeamHeader`、`PublicGameRow`、`PublicScoreSheet`、`TeamStatsView`、`PlayerStatsView` |
 | `/mypage` | 自チームの募集管理 | `MyTeamPosts`、`MemberRenewCard` |
-| `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待。編集のときだけ「成績の設定」（`#stats-settings`。1試合のイニング数・規定打席と規定投球回の倍率・年度の開始月・「成績を公開する」（`stats_public`。オンにするとき確認ダイアログで、表示名が本名と同じ選手の数を出す）。teams の列にそのまま保存） | `TeamForm`、`MembersManager` |
+| `/mypage/team`、`/mypage/team/new`、`/mypage/team/members` | チームの編集・作成・管理者と招待。基本情報に「チームの区分」（`team_category`。一般／学童（小学生）／中学／その他。学童・中学を選ぶと一般公開と保護者向けリンクの案内（準備中）を出す。学童を選んだとき、球数の上限が全部空なら `PITCH_LIMIT_PRESETS` の初期値と警告10球前を入れる。新規登録でもそのまま保存）。編集のときだけ「成績の設定」（`#stats-settings`。1試合のイニング数・規定打席と規定投球回の倍率・年度の開始月・「球数の上限」（1日・1週間・低学年の1日・1週間・警告の余裕。空欄は null で警告なし）・「成績を公開する」（`stats_public`。オンにするとき確認ダイアログで、表示名が本名と同じ選手の数を出す）。teams の列にそのまま保存） | `TeamForm`、`MembersManager` |
 | `/mypage/games`、`/mypage/games/new` | チームの試合。年度ごとの一覧（`?year=`、年度の開始月はチーム設定）・作成 | `TeamGameCreate`、`GameInfoForm` |
 | `/mypage/games/[id]` | チームの試合のスコアページ（下の「スコアページ」）と、試合情報の編集・削除 | `TeamScoreSheet`、`ScoreSheet`（共通）、`TeamGameManager` |
 | `/mypage/games/import` | この端末のゲストの試合を選択中のチームに取り込む（試合を選ぶ → 打順の名前を名簿に対応づける → 取り込み → 結果）。下の「ゲストの試合の取り込み」 | `GuestGameImporter` |
@@ -32,7 +32,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `/scores/new`、`/scores/[id]/edit` | ゲストの試合の作成・試合情報の編集と削除。編集用リンクは `/scores/[id]/edit#token`。この端末で記録した試合があれば、作成画面の上に「チーム登録すると、2試合分の通算成績が見られます」（閉じたら `hide_second_game_team_promo`） | `GuestGameCreate`、`GuestSecondGamePromo`、`GuestGameEditor`、`GuestEditLink` |
 | `/mypage/stats` | チームの基本成績（打撃・投手・チーム）。確定した試合だけ。年度（開始月はチーム設定）／通算、全試合／練習試合／公式戦／大会名で絞り込み、列を押して並び替え。助っ人は「助っ人も含める」で表示。打撃・投手の表は「基本／詳しく」（詳しく＝出塁率・長打率・OPS・得点圏・対右・対左、WHIP・奪三振率・与四球率）。規定打席・規定投球回（確定した試合数×チーム設定の倍率）を表の上に出し、「規定以上だけ」で絞る。オフのときは率の列で並び替えると規定未満の選手を下に回す。「ランキング」タブは部門ごとの上位3位（同じ値は同順位、1位は大きく、選手名は個人ページへ）。率の部門は規定以上だけ、助っ人は除く。入口はマイページとチームホームの「成績」 | `TeamStatsView`、`TeamStatsRanking` |
 | `/mypage/stats/players/[id]` | 選手の個人ページ（選択中のチームの選手だけ。ほかは404）。上部に表示名・背番号・投打・守備位置・助っ人／退団の印（本名は小さく）、年度（開始月はチーム設定）／通算の切替。打撃・投手のカード（記録があるほうだけ。主な数字＋成績の画面と同じ列の全項目、得点圏・対右・対左）、年度別の成績（通算の行つき）、確定した試合ごとの記録（新しい順。打席の表記はスコアページと同じ、投手成績。押すとスコアページ）、打球方向の分布図（座標を記録した打席だけ。安打=緑・アウト=灰・失策出塁=クレイ、全打球／安打だけ／ゴロ／フライ・ライナー、左・中・右の割合）。入口は成績の表と選手名簿の選手名（名簿の編集は右の「編集」） | `PlayerStatsView` |
-| `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す | `PlayersManager` |
+| `/mypage/players` | 選手名簿（追加・編集・退団・削除、在籍／助っ人／退団の絞り込み）。選択中のチームの名簿を出す。区分が学童・中学のチーム（`isYouthCategory()`）だけ学年（`players.grade`、小1〜中3。`GRADES`・`gradeLabel()`）を選べて一覧にも出し、表示名の説明に本名を避ける案内を足す（ほかの区分では学年を送らず今の値を残す） | `PlayersManager` |
 | `/tools` | 成績の計算ツールの一覧（静的・index）。構造化データは BreadcrumbList と ItemList。OGP 画像は `/og/tools`（全ツール共通、`app/og/tools/route.tsx`）。フッターと /scores からリンク | `StatToolLinks` |
 | `/tools/[tool]` | 計算ツール（`batting-average`・`on-base`・`slugging`・`ops`・`era`・`whip`。`generateStaticParams` で静的に作り、ほかは404）。入力するとその場で計算（`StatCalculator` だけがクライアント）、計算式・計算例・よくある疑問（本文のみ、FAQPage は付けない）、ほかのツール・スコアブックの書き方ガイド・/scores への案内。構造化データは WebApplication と BreadcrumbList。文言は `lib/statToolPages.ts` | `StatCalculator`、`StatToolLinks`、`Breadcrumbs` |
 | `/guide/scorebook`、`/guide/scorebook/symbols`・`earned-runs`・`rbi-sacrifice` | スコアブックの書き方ガイド（入門・記号一覧・自責点・打点と犠打犠飛）。静的ページ・index（`lib/scorebookGuide.ts` の `GUIDE_DRAFT` を true にすると noindex）。OGP 画像は `/og/guide`（4記事共通、`app/og/guide/route.tsx`）。フッター・/scores・/tools（`StatToolLinks` が入門とそのツールに関係する記事）からリンク。記事の枠 `GuideArticle`（目次・スコア機能の案内・関連する計算ツール・前後の記事・構造化データ Article と BreadcrumbList）、図は `GuideDiagrams`。本文の【要確認】は `<Check />`（確認が済んだら消す） | `components/guide/*` |
@@ -68,7 +68,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `ogFont.ts`: OGP 画像用の日本語フォントの読み込み `loadJapaneseFont()`
 - `og/`: OGP 画像・シェア画像の部品（ImageResponse 用）。`brand.tsx` 色・ロゴ `BrandMark`・文字の幅の見積もり `fitText()`／`fitFontSize()`（Satori は文字幅を測れないので、長いチーム名は文字数で切る）・`ogImage()`（使う文字だけフォントを読む）。`scoreboardImage.tsx` スコアボードの画像 `scoreboardImage()` と、試合の記録から作る `scoreboardFromRecords()`（シェア画像でも使う）。`teamImages.tsx` 公開チームの共通画像・成績の画像
 - `publicTeamJsonLd.ts`: 公開チームのページのパンくず `publicTeamCrumbs()` と構造化データ（`sportsTeamLd()`・`sportsEventLd()`・`breadcrumbLd()`）。出力は `components/JsonLd.tsx`（`<` をエスケープする）
-- `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲・チーム設定「成績の設定」の初期値と範囲・少年野球の区分 `TEAM_CATEGORIES`／球数の数え方 `PITCH_COUNT_MODES`／区分ごとの球数の上限 `PITCH_LIMIT_PRESETS`）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
+- `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲・チーム設定「成績の設定」の初期値と範囲・少年野球の区分 `TEAM_CATEGORIES`・`TEAM_CATEGORY_LABELS`・`isYouthCategory()`／球数の数え方 `PITCH_COUNT_MODES`・`defaultPitchCountMode()`／区分ごとの球数の上限 `PITCH_LIMIT_PRESETS`／学年 `GRADES`・`gradeLabel()`）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
   - `notation.ts`: `plateNotation()` 打席の短い表記（「右安」「遊ゴ」「三振」「四球」「左本」「左２」「中飛」「遊失」など。位置は打球方向、なければ守備者の並びの最初）
   - `boxscore.ts`: `computeBoxScore()` スコアページの集計（回ごとの得点。後攻が勝って行わなかった裏は x、サヨナラは「2x」。安打・失策、打撃の表（交代した人は字下げの行、同じ人の守備位置の変更は1行）、相手の打撃、投手）。`errorsByFielder()` 守備の失策をその時その守備位置にいた選手に付ける（打席の失策出塁は `fielders` の最後の数字、打席の間の失策は `runner_events.error_position`）
@@ -192,7 +192,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `guest_game_secrets` | ゲストの試合の編集用トークンのハッシュと作った端末 | 不可（関数だけ） | 不可（関数だけ） |
 | `team_share_links` | 保護者向けリンク（1チーム1行。トークンのハッシュ・発行日・停止）。下の「少年野球対応」 | 不可（関数だけ） | 不可（関数だけ） |
 
-少年野球対応（仕様は `docs/score-spec.md` の「9. 少年野球対応」。マイグレーション `20261216100000_youth_baseball.sql`。データだけで画面はまだない）:
+少年野球対応（仕様は `docs/score-spec.md` の「9. 少年野球対応」。マイグレーション `20261216100000_youth_baseball.sql`。設定画面まで。球数の入力・警告・保護者向けリンクの画面はまだない）:
 
 - `teams`: `team_category`（`一般`／`学童`／`中学`／`その他`、初期値 `一般`。`team_profiles` の末尾にも追加）、球数の上限 `pitch_limit_day`・`pitch_limit_week`・低学年（4年生以下）の `pitch_limit_day_lower`・`pitch_limit_week_lower`（null なら警告なし。公開しない）、`pitch_warn_margin`（警告の余裕、初期10）。学童の初期値（70・210・60・180）は DB には入れず、区分を選んだときに画面で `PITCH_LIMIT_PRESETS`（`lib/games.ts`）を入れる
 - `players.grade`（任意）: 1〜6=小学1〜6年、7〜9=中1〜中3。低学年は `grade <= 4`（`LOWER_GRADE_MAX`）。`player_profiles` には出さない
@@ -200,7 +200,8 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `plate_appearances.pitches`（球数、数えていなければ null）・`pitch_sequence`（`B`=ボール、`S`=ストライク、`F`=ファウル、`X`=打球。`^[BSFX]{0,99}$`）、`pitching_summaries.pitches`。数値はすべて0以上の check 制約
 - 端末保存と送信: `PlateAppearance` と `PitchingSummaryRow` に任意の `pitches`（・`pitch_sequence`）。チームの送信は `PA_COLUMNS`・`SUMMARY_COLUMNS` に含め、ゲストは `save_guest_game` が保存する。`create_guest_game`・`save_guest_game` は `pitch_count_mode`・`guest_pitch_limit` も受け取る（送らなければ今の値を残す）
 - 保護者向けリンクの関数（security definer）: `issue_team_share_link(p_team_id)` → トークン平文（管理者のみ。発行と作り直しで古いトークンは無効。平文を受け取れるのはこの時だけ）、`set_team_share_link_disabled(p_team_id, p_disabled)`（管理者のみ。停止・再開）、`get_team_share_link(p_team_id)` → `(issued_at, disabled)`（管理者のみ）、`get_shared_team_stats(p_token)` → jsonb（誰でも。トークンが違うか停止中なら null。`team`（公開情報と成績の設定・球数の上限）、`players`（表示名など。`real_name`・学年は返さず `lower_grade` だけ）、`games`（確定した試合ごとに `game`・`lineups`（`name` は表示名、`guest_name` なし）・`plate_appearances`・`runner_events`・`pitching_summaries`・`pitching_decisions`）。`opponent_lineup`（相手の子どもの名前）・`guest_pitch_limit`・メモは返さない）
-- 未実装: 学童・中学のチームの一般公開を試合一覧とスコアボードだけにする制限（今は区分を変える画面がない）。公開ページの画面と合わせて RLS・関数に入れる
+- 設定画面: 区分と球数の上限はチーム設定（`TeamForm`）、学年は選手名簿、球数の数え方は試合情報のフォーム（下の「試合の画面」）。球数の入力画面と警告はまだない
+- 未実装: 学童・中学のチームの一般公開を試合一覧とスコアボードだけにする制限。公開ページの画面と合わせて RLS・関数に入れる
 
 データの決まり:
 
@@ -225,7 +226,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `game_lineups_check_player`: チームの試合は同じチームの名簿の選手が必須、ゲストの試合は `player_id` 不可
 - `games_check_links`: `opponent_team_id`、`source_post_id` はチームの試合だけ
 - 選手は試合に出ていると削除できない（退団は `active = false`）。チーム削除では試合・選手ごと消える
-- 試合の画面: 試合情報のフォーム `GameInfoForm` はゲスト・チーム共通（自チーム名はゲストだけ）。終わり方（`end_reason`）は確定時に入れるのでフォームにない。打順人数は「9人／全員打ち（10〜30人）」。予定イニングの初期値はチームなら `teams.innings_per_game`、ゲストは7。メモはチームの試合だけ（`initialMemo` を渡したときに入力欄を出し、下に「メモはチームの管理者だけが見られます」）。保存は `game_memos` に upsert（空なら delete）で、games の updated_at は変えない。ゲストの試合にはメモがない（`create_guest_game`・`save_guest_game` は memo を受け取らない）
+- 試合の画面: 試合情報のフォーム `GameInfoForm` はゲスト・チーム共通（自チーム名はゲストだけ）。終わり方（`end_reason`）は確定時に入れるのでフォームにない。打順人数は「9人／全員打ち（10〜30人）」。予定イニングの初期値はチームなら `teams.innings_per_game`、ゲストは7。「球数を数える」（`pitch_count_mode`。数えない／1球ずつ／打席ごと、説明は `PITCH_COUNT_MODES`）の新しい試合の初期値は `defaultPitchCountMode()`（学童・中学のチームは1球ずつ、ほかとゲストは数えない）。ゲストは数えるときだけ「1日の球数上限（任意）」（`guest_pitch_limit`。数えないときと、チームの試合は null）。入力画面が未対応なので「球数の入力は準備中です」と出している（入力のタスクで消す）。メモはチームの試合だけ（`initialMemo` を渡したときに入力欄を出し、下に「メモはチームの管理者だけが見られます」）。保存は `game_memos` に upsert（空なら delete）で、games の updated_at は変えない。ゲストの試合にはメモがない（`create_guest_game`・`save_guest_game` は memo を受け取らない）
 - ゲストの試合の画面は匿名クライアント（`@/lib/supabase`）で関数を呼ぶ。試合情報だけを保存するときも、`get_score_game` で読んだ子の行を `save_guest_game` にそのまま送り返す（送らないと消える）
 - 打順と交代（`game_lineups`）: 先発は `entry_type = 先発`・`entered_at` null。交代は同じ `batting_slot` に行を足し、`entered_at`（何打席目から）→ `created_at` の順に並べて最後の行が今いる人。臨時代走・臨時代打は今いる人に数えない。投手交代は `entry_type = 守備`・`position = 1`。DH のときの投手は `batting_slot` null の行。再出場は先発で出て今は交代している人だけ
 - 試合の記録の端末保存と送信（`useGameRecords`）:

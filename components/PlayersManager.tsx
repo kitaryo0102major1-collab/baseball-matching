@@ -12,6 +12,7 @@ import {
   handednessLabel,
   positionLabel,
 } from '@/lib/players'
+import { GRADES, gradeLabel } from '@/lib/games'
 import type { Bats, FieldPosition, Player, PlayerInput, Throws } from '@/lib/types'
 import ConfirmDialog from './ConfirmDialog'
 
@@ -55,9 +56,11 @@ const SAVE_ERROR = '保存できませんでした。通信状態を確認して
 interface Props {
   teamId: string
   initialPlayers: RosterPlayer[]
+  // 区分が学童・中学のチーム（学年を出し、表示名の説明を足す）
+  youth?: boolean
 }
 
-export default function PlayersManager({ teamId, initialPlayers }: Props) {
+export default function PlayersManager({ teamId, initialPlayers, youth = false }: Props) {
   const [players, setPlayers] = useState<RosterPlayer[]>(initialPlayers)
   const [filter, setFilter] = useState<Filter>('active')
   // null: 閉じている、'new': 追加、それ以外: 編集中の選手
@@ -145,6 +148,7 @@ export default function PlayersManager({ teamId, initialPlayers }: Props) {
                     </span>
                     <span className="block text-xs text-[var(--ink-mute)] truncate mt-0.5">
                       {[
+                        youth ? (gradeLabel(p.grade) ?? '') : '',
                         p.real_name && p.real_name !== p.display_name ? `本名 ${p.real_name}` : '',
                         handednessLabel(p),
                         p.positions.map(positionLabel).join('・'),
@@ -176,6 +180,7 @@ export default function PlayersManager({ teamId, initialPlayers }: Props) {
         <PlayerSheet
           key={editing === 'new' ? 'new' : editing.id}
           teamId={teamId}
+          youth={youth}
           player={editing === 'new' ? null : editing}
           players={players}
           onSaved={handleSaved}
@@ -189,6 +194,7 @@ export default function PlayersManager({ teamId, initialPlayers }: Props) {
 
 interface SheetProps {
   teamId: string
+  youth: boolean
   player: RosterPlayer | null
   players: RosterPlayer[]
   onSaved: (player: RosterPlayer, followFilter?: boolean) => void
@@ -196,7 +202,7 @@ interface SheetProps {
   onClose: () => void
 }
 
-function PlayerSheet({ teamId, player, players, onSaved, onDeleted, onClose }: SheetProps) {
+function PlayerSheet({ teamId, youth, player, players, onSaved, onDeleted, onClose }: SheetProps) {
   const isNew = player === null
   const [realName, setRealName] = useState(player?.real_name ?? '')
   const [displayName, setDisplayName] = useState(player?.display_name ?? '')
@@ -205,6 +211,7 @@ function PlayerSheet({ teamId, player, players, onSaved, onDeleted, onClose }: S
   const [bats, setBats] = useState<Bats | null>(player?.bats ?? null)
   const [positions, setPositions] = useState<FieldPosition[]>(player?.positions ?? [])
   const [isHelper, setIsHelper] = useState(player?.is_helper ?? false)
+  const [grade, setGrade] = useState<number | null>(player?.grade ?? null)
 
   const [errors, setErrors] = useState<{ displayName?: string; number?: string }>({})
   // 表示名が本名と同じときに、公開されることを確認してから保存する
@@ -255,6 +262,8 @@ function PlayerSheet({ teamId, player, players, onSaved, onDeleted, onClose }: S
       positions,
       is_helper: isHelper,
       active: player?.active ?? true,
+      // 学年は少年野球のチームのときだけ変える（ほかの区分では今の値を残す）
+      ...(youth && { grade }),
     }
   }
 
@@ -374,9 +383,32 @@ function PlayerSheet({ teamId, player, players, onSaved, onDeleted, onClose }: S
               {errors.displayName ? (
                 <p className="text-xs text-red-500 mt-1">{errors.displayName}</p>
               ) : (
-                <p className="text-xs text-[var(--ink-mute)] mt-1">打順やスコアに出る名前です。成績を公開するとこの名前が公開されます。</p>
+                <p className="text-xs text-[var(--ink-mute)] mt-1">
+                  打順やスコアに出る名前です。成績を公開するとこの名前が公開されます。
+                  {youth && 'お子さんの本名ではなく、ニックネームや下の名前などをおすすめします。'}
+                </p>
               )}
             </div>
+
+            {youth && (
+              <div>
+                <p className="text-sm font-semibold text-[var(--ink)] mb-1.5">学年（任意）</p>
+                <div className="grid grid-cols-6 gap-2">
+                  {GRADES.map((g) => (
+                    <button
+                      key={g.value}
+                      type="button"
+                      aria-pressed={grade === g.value}
+                      onClick={() => setGrade(grade === g.value ? null : g.value)}
+                      className={choiceClass(grade === g.value)}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-[var(--ink-mute)] mt-1">4年生以下は低学年の球数の上限を使います。学年は公開されません。</p>
+              </div>
+            )}
 
             <div>
               <label htmlFor="player-number" className="block text-sm font-semibold text-[var(--ink)] mb-1">

@@ -2,16 +2,18 @@
 
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import type { GameInfoInput } from '@/lib/types'
+import type { GameInfoInput, PitchCountMode } from '@/lib/types'
 import GameInfoForm from './GameInfoForm'
 
 interface Props {
   teamId: string
   // チーム設定のイニング数
   defaultInnings: number
+  // チームの区分から決めた球数の数え方の初期値
+  defaultPitchCountMode: PitchCountMode
 }
 
-export default function TeamGameCreate({ teamId, defaultInnings }: Props) {
+export default function TeamGameCreate({ teamId, defaultInnings, defaultPitchCountMode }: Props) {
   const router = useRouter()
 
   async function create(values: GameInfoInput, memo?: string): Promise<string | null> {
@@ -38,6 +40,7 @@ export default function TeamGameCreate({ teamId, defaultInnings }: Props) {
     <GameInfoForm
       isGuest={false}
       defaultInnings={defaultInnings}
+      defaultPitchCountMode={defaultPitchCountMode}
       submitLabel="試合を作成する"
       busyLabel="作成中..."
       initialMemo=""

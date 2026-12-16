@@ -15,11 +15,23 @@ import {
   type Level,
   type Team,
   type TeamInput,
+  type TeamCategory,
   type TravelRange,
 } from '@/lib/types'
 import { setSelectedTeamCookie } from '@/lib/selectedTeam'
 import { todayJST } from '@/lib/dates'
-import { DEFAULT_INNINGS, DEFAULT_QUALIFY_IP_RATE, DEFAULT_QUALIFY_PA_RATE, MAX_QUALIFY_RATE, MAX_STATS_INNINGS } from '@/lib/games'
+import {
+  DEFAULT_INNINGS,
+  DEFAULT_PITCH_WARN_MARGIN,
+  DEFAULT_QUALIFY_IP_RATE,
+  DEFAULT_QUALIFY_PA_RATE,
+  MAX_QUALIFY_RATE,
+  MAX_STATS_INNINGS,
+  PITCH_LIMIT_PRESETS,
+  TEAM_CATEGORIES,
+  TEAM_CATEGORY_LABELS,
+  isYouthCategory,
+} from '@/lib/games'
 import CitySelect from './CitySelect'
 import ConfirmDialog from './ConfirmDialog'
 import TeamAvatar from './TeamAvatar'
@@ -94,6 +106,15 @@ function parseQualifyRate(value: string): number {
   return n >= 0 && n <= MAX_QUALIFY_RATE ? n : NaN
 }
 
+// 球数の上限の入力欄（teams の check 制約と同じ範囲）
+const PITCH_LIMIT_FIELDS = [
+  { key: 'day', label: '1日', max: 999 },
+  { key: 'week', label: '1週間', max: 9999 },
+  { key: 'dayLower', label: '低学年の1日', max: 999 },
+  { key: 'weekLower', label: '低学年の1週間', max: 9999 },
+] as const
+type PitchLimitKey = (typeof PITCH_LIMIT_FIELDS)[number]['key']
+
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 const STATS_INNINGS = Array.from({ length: MAX_STATS_INNINGS }, (_, i) => i + 1)
 
@@ -139,6 +160,15 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
   const [qualifyIpRate, setQualifyIpRate] = useState(Number(initialTeam?.qualify_ip_rate ?? DEFAULT_QUALIFY_IP_RATE).toFixed(1))
   const [seasonStartMonth, setSeasonStartMonth] = useState(initialTeam?.season_start_month ?? 1)
   const [statsPublic, setStatsPublic] = useState(initialTeam?.stats_public ?? false)
+  // 少年野球の区分と球数の上限（空欄は警告なし）
+  const [category, setCategory] = useState<TeamCategory>(initialTeam?.team_category ?? '一般')
+  const [pitchLimits, setPitchLimits] = useState<Record<PitchLimitKey, string>>({
+    day: initialTeam?.pitch_limit_day?.toString() ?? '',
+    week: initialTeam?.pitch_limit_week?.toString() ?? '',
+    dayLower: initialTeam?.pitch_limit_day_lower?.toString() ?? '',
+    weekLower: initialTeam?.pitch_limit_week_lower?.toString() ?? '',
+  })
+  const [pitchWarnMargin, setPitchWarnMargin] = useState((initialTeam?.pitch_warn_margin ?? DEFAULT_PITCH_WARN_MARGIN).toString())
   // オンにするときは確認してから
   const [confirmStatsPublic, setConfirmStatsPublic] = useState(false)
 
@@ -185,6 +215,21 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
     setPrefecture(value)
   }
 
+  // 区分を変えたら、球数の上限がすべて空のときだけその区分の初期値を入れる（初期値があるのは学童だけ）
+  function changeCategory(value: TeamCategory) {
+    setCategory(value)
+    const preset = PITCH_LIMIT_PRESETS[value]
+    if (preset.day === null) return
+    if (Object.values(pitchLimits).some((v) => v.trim())) return
+    setPitchLimits({
+      day: String(preset.day),
+      week: preset.week?.toString() ?? '',
+      dayLower: preset.dayLower?.toString() ?? '',
+      weekLower: preset.weekLower?.toString() ?? '',
+    })
+    setPitchWarnMargin(String(DEFAULT_PITCH_WARN_MARGIN))
+  }
+
   function validate() {
     const e: Record<string, string> = {}
     if (!name.trim()) e.name = 'チーム名を入力してください'
@@ -210,6 +255,16 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
     if (isEdit) {
       if (Number.isNaN(parseQualifyRate(qualifyPaRate))) e.qualifyPaRate = `規定打席の倍率は0〜${MAX_QUALIFY_RATE}の数字で入力してください`
       if (Number.isNaN(parseQualifyRate(qualifyIpRate))) e.qualifyIpRate = `規定投球回の倍率は0〜${MAX_QUALIFY_RATE}の数字で入力してください`
+    }
+    for (const f of PITCH_LIMIT_FIELDS) {
+      const n = parseOptionalInt(pitchLimits[f.key])
+      if (n !== null && (Number.isNaN(n) || n < 0 || n > f.max)) {
+        e[`pitch_${f.key}`] = `球数の上限（${f.label}）は0〜${f.max}の数字で入力してください`
+      }
+    }
+    const margin = parseOptionalInt(pitchWarnMargin)
+    if (margin !== null && (Number.isNaN(margin) || margin < 0 || margin > 99)) {
+      e.pitchWarnMargin = '警告の余裕は0〜99の数字で入力してください'
     }
     return e
   }
@@ -249,6 +304,13 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
       contact_phone: contactPhone.trim() || null,
       contact_other: contactOther.trim() || null,
       contact_public: contactPublic,
+      team_category: category,
+      // 上限の欄は編集のときだけ出すが、新規登録で学童を選んだときの初期値もそのまま保存する
+      pitch_limit_day: parseOptionalInt(pitchLimits.day),
+      pitch_limit_week: parseOptionalInt(pitchLimits.week),
+      pitch_limit_day_lower: parseOptionalInt(pitchLimits.dayLower),
+      pitch_limit_week_lower: parseOptionalInt(pitchLimits.weekLower),
+      pitch_warn_margin: parseOptionalInt(pitchWarnMargin) ?? DEFAULT_PITCH_WARN_MARGIN,
       ...(isEdit && {
         innings_per_game: inningsPerGame,
         qualify_pa_rate: parseQualifyRate(qualifyPaRate),
@@ -360,6 +422,28 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
               placeholder="例：〇〇ベースボールクラブ"
               className={inputClass(!!errors.name)}
             />
+          </div>
+
+          <div>
+            <FormLabel>チームの区分</FormLabel>
+            <div className="flex flex-wrap gap-2">
+              {TEAM_CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={category === c}
+                  onClick={() => changeCategory(c)}
+                  className={chipClass(category === c)}
+                >
+                  {TEAM_CATEGORY_LABELS[c]}
+                </button>
+              ))}
+            </div>
+            {isYouthCategory(category) && (
+              <p className="text-xs text-[var(--ink-sub)] bg-[var(--green-bg)] rounded-lg px-3 py-2 mt-2 leading-relaxed">
+                少年野球のチームは、成績を公開しても一般には試合結果だけが表示され、個人成績は保護者向けリンクで共有します（準備中）
+              </p>
+            )}
           </div>
 
           <div>
@@ -714,6 +798,50 @@ export default function TeamForm({ initialTeam, cancelHref, sameNamePlayers = 0,
             <p className="text-xs text-[var(--ink-mute)] -mt-3">
               規定打席＝確定した試合数×倍率（例: 10試合×2.0＝20打席）。成績の「規定以上だけ」と、打率・防御率などの並び替えに使います。0にすると全員が規定以上になります。
             </p>
+
+            <div className="border-t border-[var(--line)] pt-4">
+              <FormLabel>球数の上限</FormLabel>
+              <p className="text-xs text-[var(--ink-mute)] mb-3 leading-relaxed">
+                大会の規定に合わせて設定してください。上限は団体や大会によって違います。空欄なら警告しません（低学年は4年生以下）。
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {PITCH_LIMIT_FIELDS.map((f) => (
+                  <div key={f.key}>
+                    <label className="block text-xs text-[var(--ink-mute)] mb-1">{f.label}</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={f.max}
+                        value={pitchLimits[f.key]}
+                        onChange={(e) => setPitchLimits((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                        aria-label={`球数の上限（${f.label}）`}
+                        className={inputClass(!!errors[`pitch_${f.key}`])}
+                      />
+                      <span className="text-sm text-[var(--ink-sub)] shrink-0">球</span>
+                    </div>
+                  </div>
+                ))}
+                <div>
+                  <label className="block text-xs text-[var(--ink-mute)] mb-1">警告の余裕</label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-[var(--ink-sub)] shrink-0">上限の</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={99}
+                      value={pitchWarnMargin}
+                      onChange={(e) => setPitchWarnMargin(e.target.value)}
+                      aria-label="警告の余裕（上限の何球前）"
+                      className={inputClass(!!errors.pitchWarnMargin)}
+                    />
+                    <span className="text-sm text-[var(--ink-sub)] shrink-0">球前</span>
+                  </div>
+                </div>
+              </div>
+            </div>
 
             <div className="border-t border-[var(--line)] pt-4">
               <label className="flex items-center justify-between gap-4 cursor-pointer">

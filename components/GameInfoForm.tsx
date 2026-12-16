@@ -9,9 +9,13 @@ import {
   MAX_INNINGS,
   MAX_LINEUP_SIZE,
   MIN_INNINGS,
+  PITCH_COUNT_MODES,
   STANDARD_LINEUP_SIZE,
 } from '@/lib/games'
-import type { DefenseMode, GameInfoInput, GameType } from '@/lib/types'
+import type { DefenseMode, GameInfoInput, GameType, PitchCountMode } from '@/lib/types'
+
+// ゲストの試合の1日の球数の上限（games の check 制約と同じ）
+const MAX_GUEST_PITCH_LIMIT = 999
 
 const INPUT_CLASS =
   'w-full border rounded-lg px-3 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--green)]/40 transition'
@@ -90,6 +94,8 @@ interface Props {
   initial?: Partial<GameInfoInput>
   // 予定イニングの初期値（チームはチーム設定、ゲストは7）
   defaultInnings: number
+  // 球数の数え方の初期値（チームの区分が学童・中学なら1球ずつ、ほかは数えない）
+  defaultPitchCountMode?: PitchCountMode
   submitLabel: string
   busyLabel?: string
   // チームの試合のメモ（game_memos）。渡したときだけ入力欄を出す（ゲストの試合はメモなし）
@@ -99,9 +105,21 @@ interface Props {
   onCancel?: () => void
 }
 
-type Errors = Partial<Record<'game_date' | 'guest_team_name' | 'opponent_name' | 'venue' | 'tournament_name' | 'memo', string>>
+type Errors = Partial<
+  Record<'game_date' | 'guest_team_name' | 'opponent_name' | 'venue' | 'tournament_name' | 'memo' | 'guest_pitch_limit', string>
+>
 
-export default function GameInfoForm({ isGuest, initial, defaultInnings, submitLabel, busyLabel, initialMemo, onSubmit, onCancel }: Props) {
+export default function GameInfoForm({
+  isGuest,
+  initial,
+  defaultInnings,
+  defaultPitchCountMode = 'none',
+  submitLabel,
+  busyLabel,
+  initialMemo,
+  onSubmit,
+  onCancel,
+}: Props) {
   const [gameDate, setGameDate] = useState(initial?.game_date ?? todayJST())
   const [teamName, setTeamName] = useState(initial?.guest_team_name ?? '')
   const [opponentName, setOpponentName] = useState(initial?.opponent_name ?? '')
@@ -113,6 +131,8 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
   const [defenseMode, setDefenseMode] = useState<DefenseMode>(initial?.defense_mode ?? 'summary')
   const [lineupSize, setLineupSize] = useState(initial?.lineup_size ?? STANDARD_LINEUP_SIZE)
   const [useDh, setUseDh] = useState(initial?.use_dh ?? false)
+  const [pitchCountMode, setPitchCountMode] = useState<PitchCountMode>(initial?.pitch_count_mode ?? defaultPitchCountMode)
+  const [guestPitchLimit, setGuestPitchLimit] = useState(initial?.guest_pitch_limit?.toString() ?? '')
   const showMemo = initialMemo !== undefined
   const [memo, setMemo] = useState(initialMemo ?? '')
 
@@ -135,7 +155,17 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
     if (gameType === '公式戦' && tournamentName.trim().length > GAME_TEXT_LIMITS.tournament_name)
       e.tournament_name = `${GAME_TEXT_LIMITS.tournament_name}文字以内にしてください`
     if (showMemo && memo.trim().length > GAME_TEXT_LIMITS.memo) e.memo = `${GAME_TEXT_LIMITS.memo}文字以内にしてください`
+    if (isGuest && pitchCountMode !== 'none' && Number.isNaN(parsedGuestLimit()))
+      e.guest_pitch_limit = `0〜${MAX_GUEST_PITCH_LIMIT}の数字で入力してください`
     return e
+  }
+
+  // ゲストの1日の球数の上限。空欄は null（警告なし）、読めなければ NaN
+  function parsedGuestLimit(): number | null {
+    const s = guestPitchLimit.trim()
+    if (!s) return null
+    const n = Number(s)
+    return Number.isInteger(n) && n >= 0 && n <= MAX_GUEST_PITCH_LIMIT ? n : NaN
   }
 
   async function handleSubmit(ev: React.FormEvent) {
@@ -159,6 +189,9 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
       defense_mode: defenseMode,
       lineup_size: lineupSize,
       use_dh: useDh,
+      pitch_count_mode: pitchCountMode,
+      // 数えないときは上限も外す。チームの試合はチームの設定を使うので常に null
+      guest_pitch_limit: isGuest && pitchCountMode !== 'none' ? parsedGuestLimit() : null,
     }, showMemo ? memo.trim() : undefined)
     setBusy(false)
     if (error) setSubmitError(error)
@@ -358,6 +391,51 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
           <span className="block text-xs text-[var(--ink-mute)] mt-0.5">投手は打順に入らず、代わりに指名打者が打ちます。</span>
         </span>
       </label>
+
+      <div>
+        <Label>球数を数える</Label>
+        <div className="space-y-2">
+          {PITCH_COUNT_MODES.map((m) => {
+            const active = pitchCountMode === m.value
+            return (
+              <button
+                key={m.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPitchCountMode(m.value)}
+                className={`w-full text-left rounded-xl border-2 p-3 transition-colors ${
+                  active ? 'border-[var(--green)] bg-[var(--green-bg)]' : 'border-[var(--line)] bg-[var(--surface)]'
+                }`}
+              >
+                <span className={`block text-sm font-bold ${active ? 'text-[var(--green)]' : 'text-[var(--ink)]'}`}>{m.label}</span>
+                <span className="block text-xs text-[var(--ink-sub)] mt-0.5 leading-relaxed">{m.description}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="text-xs text-[var(--ink-mute)] mt-1">球数の入力は準備中です。</p>
+        {isGuest && pitchCountMode !== 'none' && (
+          <div className="mt-3">
+            <Label htmlFor="game-guest-pitch-limit">1日の球数上限（任意）</Label>
+            <div className="flex items-center gap-2">
+              <input
+                id="game-guest-pitch-limit"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_GUEST_PITCH_LIMIT}
+                value={guestPitchLimit}
+                onChange={(e) => setGuestPitchLimit(e.target.value)}
+                placeholder="例: 70"
+                className={`${INPUT_CLASS} w-28 ${borderFor(errors.guest_pitch_limit)}`}
+              />
+              <span className="text-sm text-[var(--ink-sub)]">球</span>
+            </div>
+            <p className="text-xs text-[var(--ink-mute)] mt-1">大会の規定に合わせて入れてください。空欄なら警告しません。</p>
+            {errorText(errors.guest_pitch_limit)}
+          </div>
+        )}
+      </div>
 
       {showMemo && (
         <div>

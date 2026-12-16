@@ -2,7 +2,7 @@ import { pageMetadata } from '@/lib/seo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMyTeams } from '@/lib/myTeam'
-import { DEFAULT_INNINGS } from '@/lib/games'
+import { DEFAULT_INNINGS, defaultPitchCountMode } from '@/lib/games'
 import TeamGameCreate from '@/components/TeamGameCreate'
 
 export const metadata = pageMetadata({ title: '試合を記録する', path: '/mypage/games/new', noindex: true })
@@ -24,7 +24,12 @@ export default async function NewTeamGamePage() {
         <p className="text-xs text-[var(--ink-mute)]">別のチームの試合を記録するときは、試合一覧でチームを切り替えてください。</p>
       )}
       <section className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5">
-        <TeamGameCreate key={team.id} teamId={team.id} defaultInnings={team.innings_per_game ?? DEFAULT_INNINGS} />
+        <TeamGameCreate
+          key={team.id}
+          teamId={team.id}
+          defaultInnings={team.innings_per_game ?? DEFAULT_INNINGS}
+          defaultPitchCountMode={defaultPitchCountMode(team.team_category)}
+        />
       </section>
     </div>
   )

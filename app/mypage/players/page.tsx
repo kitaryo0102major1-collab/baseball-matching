@@ -2,6 +2,7 @@ import { pageMetadata } from '@/lib/seo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMyTeams } from '@/lib/myTeam'
+import { isYouthCategory } from '@/lib/games'
 import type { Player } from '@/lib/types'
 import PlayersManager from '@/components/PlayersManager'
 import TeamSwitcher from '@/components/TeamSwitcher'
@@ -40,7 +41,7 @@ export default async function PlayersPage() {
 
       <TeamSwitcher teams={teams} selectedId={team.id} />
 
-      <PlayersManager key={team.id} teamId={team.id} initialPlayers={players} />
+      <PlayersManager key={team.id} teamId={team.id} initialPlayers={players} youth={isYouthCategory(team.team_category)} />
     </div>
   )
 }
