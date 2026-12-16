@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { StatToolId } from '@/lib/statTools'
 import { STAT_TOOL_PAGES } from '@/lib/statToolPages'
-import { GUIDE_ARTICLES } from '@/lib/scorebookGuide'
+import { GUIDE_ARTICLES, SCORE_RECORDING_GUIDE } from '@/lib/scorebookGuide'
 
 // 計算ツールのページ下部: ほかのツールへのリンク（current があるとき）、スコアブックの書き方ガイド、スコア機能の案内
 export default function StatToolLinks({ current }: { current?: StatToolId }) {
@@ -42,6 +42,11 @@ export default function StatToolLinks({ current }: { current?: StatToolId }) {
               </Link>
             </li>
           ))}
+          <li>
+            <Link href={SCORE_RECORDING_GUIDE.path} className="text-[var(--green)] font-bold underline">
+              スマホでスコアを記録する方法（紙との違い）
+            </Link>
+          </li>
         </ul>
       </section>
 

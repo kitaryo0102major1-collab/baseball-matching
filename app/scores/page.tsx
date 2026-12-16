@@ -1,7 +1,15 @@
 import Image, { type StaticImageData } from 'next/image'
 import Link from 'next/link'
 import { pageMetadata, SITE_URL } from '@/lib/seo'
-import { SCORES_COMPARISON, SCORES_FAQ, SCORES_INTRO_DESCRIPTION, SCORES_INTRO_TITLE } from '@/lib/scoresIntro'
+import {
+  SCORES_APP_NAME,
+  SCORES_COMPARISON,
+  SCORES_FAQ,
+  SCORES_INTRO_DESCRIPTION,
+  SCORES_INTRO_TITLE,
+  SCORES_PAPER_VS_PHONE,
+} from '@/lib/scoresIntro'
+import { SCORE_RECORDING_GUIDE } from '@/lib/scorebookGuide'
 import GuestGamesList from '@/components/GuestGamesList'
 import inputShot from '@/public/images/scores/input.jpg'
 import sheetShot from '@/public/images/scores/scoresheet.jpg'
@@ -32,7 +40,7 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
-    name: '草野球マッチ スコア',
+    name: SCORES_APP_NAME,
     url: `${SITE_URL}/scores`,
     description: SCORES_INTRO_DESCRIPTION,
     applicationCategory: 'SportsApplication',
@@ -42,7 +50,7 @@ const jsonLd = [
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'JPY' },
     featureList: [
-      '登録不要・無料でスコアを記録',
+      '登録不要・無料で野球のスコアをスマホから記録',
       '1打席ずつボタンで入力',
       'スコアボード・打撃成績・投手成績を自動作成',
       '電波がない球場でも入力を継続',
@@ -86,9 +94,9 @@ export default function ScoresPage() {
           無料・登録不要のスコアブック
         </p>
         <h1 className="text-[26px] sm:text-3xl font-black leading-snug text-[var(--ink)]">
-          草野球のスコアを、
+          野球のスコアを、
           <br />
-          スマホで無料でつける
+          スマホで無料で記録
         </h1>
         <p className="text-sm text-[var(--ink-sub)] leading-relaxed text-left sm:text-center">
           登録不要。1打席ずつボタンで入力するだけで、打率や防御率まで自動で計算します
@@ -121,6 +129,22 @@ export default function ScoresPage() {
           ))}
         </ul>
         <p className="text-[11px] text-[var(--ink-mute)] text-center">画面の名前・チーム名は架空のものです</p>
+      </section>
+
+      {/* 3.5 紙のスコアブックとの違い */}
+      <section className="max-w-md mx-auto space-y-4">
+        <h2 className="text-lg font-black text-[var(--ink)] text-center">野球のスコア記録が、紙からスマホへ</h2>
+        <ul className="grid grid-cols-2 gap-2">
+          {SCORES_PAPER_VS_PHONE.map((p) => (
+            <li key={p.title} className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-3.5 space-y-1">
+              <h3 className="text-sm font-bold text-[var(--green)]">{p.title}</h3>
+              <p className="text-xs text-[var(--ink-sub)] leading-relaxed">{p.text}</p>
+            </li>
+          ))}
+        </ul>
+        <Link href={SCORE_RECORDING_GUIDE.path} className="block text-center text-sm text-[var(--green)] font-bold underline">
+          紙との違いと始め方をくわしく読む
+        </Link>
       </section>
 
       {/* 4. 使い方3ステップ */}

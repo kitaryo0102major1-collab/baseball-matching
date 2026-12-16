@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { GUIDE_ARTICLES, GUIDE_MODIFIED, GUIDE_PUBLISHED, guideArticle, type GuideArticleId } from '@/lib/scorebookGuide'
+import { GUIDE_ARTICLES, GUIDE_MODIFIED, GUIDE_PUBLISHED, SCORE_RECORDING_GUIDE, guideArticle, type GuideArticleId } from '@/lib/scorebookGuide'
 import { SITE_NAME, SITE_URL } from '@/lib/seo'
 import { STAT_TOOL_PAGES } from '@/lib/statToolPages'
 import Breadcrumbs, { breadcrumbJsonLd, type Crumb } from '@/components/Breadcrumbs'
@@ -15,12 +15,14 @@ export default function GuideArticle({
   id,
   toc,
   scoreCta,
+  scoreCtaTitle = 'この記録はスコア機能なら自動で付きます',
   children,
 }: {
   id: GuideArticleId
   toc: TocItem[]
   // 「スコア機能なら自動で付きます」の説明（記事ごと）
   scoreCta: string
+  scoreCtaTitle?: string
   children: ReactNode
 }) {
   const article = guideArticle(id)
@@ -28,8 +30,11 @@ export default function GuideArticle({
   const prev = GUIDE_ARTICLES[index - 1]
   const next = GUIDE_ARTICLES[index + 1]
   const url = `${SITE_URL}${article.path}`
-  const crumbs: Crumb[] =
-    id === 'intro'
+  // 書き方ガイドの続き物でない記事（index が -1）は前後の記事を出さず、パンくずはスコア機能の紹介ページの下
+  const inSeries = index >= 0
+  const crumbs: Crumb[] = !inSeries
+    ? [{ name: 'ホーム', path: '/' }, { name: 'スコア機能', path: '/scores' }, { name: article.name }]
+    : id === 'intro'
       ? [{ name: 'ホーム', path: '/' }, { name: 'スコアブックの書き方' }]
       : [{ name: 'ホーム', path: '/' }, { name: 'スコアブックの書き方', path: '/guide/scorebook' }, { name: article.name }]
   const tools = article.tools.map((t) => STAT_TOOL_PAGES.find((p) => p.id === t)!)
@@ -43,9 +48,9 @@ export default function GuideArticle({
       url,
       mainEntityOfPage: url,
       inLanguage: 'ja',
-      datePublished: GUIDE_PUBLISHED,
-      dateModified: GUIDE_MODIFIED,
-      image: `${SITE_URL}/og/guide`,
+      datePublished: article.published ?? GUIDE_PUBLISHED,
+      dateModified: article.modified ?? GUIDE_MODIFIED,
+      image: `${SITE_URL}${article.image ?? '/og/guide'}`,
       author: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
       publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
       isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },
@@ -79,7 +84,7 @@ export default function GuideArticle({
       <div className="space-y-10">{children}</div>
 
       <section className="bg-[var(--green-bg)] border border-[var(--green)]/20 rounded-2xl p-4 space-y-3">
-        <h2 className="text-base font-black text-[var(--ink)]">この記録はスコア機能なら自動で付きます</h2>
+        <h2 className="text-base font-black text-[var(--ink)]">{scoreCtaTitle}</h2>
         <p className="text-sm text-[var(--ink-sub)] leading-relaxed">{scoreCta}</p>
         <Link
           href="/scores"
@@ -87,6 +92,11 @@ export default function GuideArticle({
         >
           スコア機能を見る（登録不要・無料）
         </Link>
+        {id !== SCORE_RECORDING_GUIDE.id && (
+          <Link href={SCORE_RECORDING_GUIDE.path} className="block text-center text-sm text-[var(--green)] font-bold underline">
+            スマホでスコアを記録する方法（紙との違い）
+          </Link>
+        )}
       </section>
 
       <section className="space-y-3">
@@ -109,6 +119,7 @@ export default function GuideArticle({
         </Link>
       </section>
 
+      {inSeries && (
       <nav aria-label="前後の記事" className="grid grid-cols-2 gap-2">
         {prev ? (
           <Link href={prev.path} className="bg-[var(--surface)] border border-[var(--line)] rounded-xl px-3 py-3 hover:border-[var(--green)]/50">
@@ -127,6 +138,7 @@ export default function GuideArticle({
           <span />
         )}
       </nav>
+      )}
 
       <section className="space-y-2">
         <h2 className="text-sm font-black text-[var(--ink)]">スコアブックの書き方ガイド</h2>

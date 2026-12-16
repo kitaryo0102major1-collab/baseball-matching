@@ -49,7 +49,7 @@ export default function RootLayout({
         <AfterLoginImportNotice />
         <main className="flex-1">{children}</main>
         <footer className="bg-[var(--bg)] text-[var(--ink-mute)] text-center py-4 text-xs mt-auto space-y-1">
-          <p className="space-x-4">
+          <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 px-4">
             <Link href="/scores" className="hover:text-[var(--green)] underline">
               無料スコアブックアプリ
             </Link>
@@ -58,6 +58,9 @@ export default function RootLayout({
             </Link>
             <Link href="/guide/scorebook" className="hover:text-[var(--green)] underline">
               スコアブックの書き方
+            </Link>
+            <Link href="/guide/score-recording" className="hover:text-[var(--green)] underline">
+              スマホでスコアを記録する方法
             </Link>
             <Link href="/privacy" className="hover:text-[var(--green)] underline">
               プライバシーポリシー

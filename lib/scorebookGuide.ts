@@ -9,7 +9,7 @@ export const GUIDE_DRAFT = false
 export const GUIDE_PUBLISHED = '2026-12-07'
 export const GUIDE_MODIFIED = '2026-12-07'
 
-export type GuideArticleId = 'intro' | 'symbols' | 'earned-runs' | 'rbi-sacrifice'
+export type GuideArticleId = 'intro' | 'symbols' | 'earned-runs' | 'rbi-sacrifice' | 'score-recording'
 
 export interface GuideArticleMeta {
   id: GuideArticleId
@@ -23,6 +23,10 @@ export interface GuideArticleMeta {
   // 記事の最初の説明
   lead: string
   tools: StatToolId[]
+  // 書き方ガイドの続き物でない記事だけ指定する（OGP 画像・Article の日付）
+  image?: string
+  published?: string
+  modified?: string
 }
 
 export const GUIDE_ARTICLES: GuideArticleMeta[] = [
@@ -76,12 +80,30 @@ export const GUIDE_ARTICLES: GuideArticleMeta[] = [
   },
 ]
 
+// スマホでのスコアの記録（/guide/score-recording）。書き方ガイドの続き物ではないので GUIDE_ARTICLES に入れない
+// （前後の記事は出さず、パンくずはスコア機能の紹介ページの下）
+export const SCORE_RECORDING_GUIDE: GuideArticleMeta = {
+  id: 'score-recording',
+  path: '/guide/score-recording',
+  name: 'スマホでのスコアの記録方法',
+  h1: '野球のスコアをスマホで記録する方法：紙との違いと始め方',
+  title: '野球のスコアをスマホで記録する方法｜紙との違いと始め方 | 草野球マッチ',
+  description:
+    '野球のスコアをスマホで記録する方法を解説。スコアを記録するとわかること（打率・防御率など）、紙のスコアブックとスマホアプリの違い、無料・登録不要での記録の始め方と続けるコツを紹介します。',
+  lead:
+    '野球のスコアは、紙のスコアブックだけでなくスマホでも記録できます。スコアを記録すると何がわかるのか、紙とスマホアプリはどう違うのか、実際にどんな流れで記録するのかを順に説明します。',
+  tools: ['batting-average', 'era'],
+  image: '/og/scores',
+  published: '2026-12-16',
+  modified: '2026-12-16',
+}
+
 export function guideArticle(id: GuideArticleId): GuideArticleMeta {
-  return GUIDE_ARTICLES.find((a) => a.id === id)!
+  return [...GUIDE_ARTICLES, SCORE_RECORDING_GUIDE].find((a) => a.id === id)!
 }
 
 // 記事ページの metadata（下書きの間は noindex）
 export function guideMetadata(id: GuideArticleId) {
   const a = guideArticle(id)
-  return pageMetadata({ title: a.title, absoluteTitle: true, description: a.description, path: a.path, noindex: GUIDE_DRAFT, image: '/og/guide' })
+  return pageMetadata({ title: a.title, absoluteTitle: true, description: a.description, path: a.path, noindex: GUIDE_DRAFT, image: a.image ?? '/og/guide' })
 }
