@@ -13,20 +13,28 @@ interface Props {
   game: Game
   teamName: string
   defaultInnings: number
+  // チームのメモ（game_memos。管理者だけが読める）
+  memo: string
+  // 作成時にメモを保存できなかった
+  memoError?: boolean
 }
 
 // チームの試合の情報表示・編集・削除
-export default function TeamGameManager({ game: initialGame, teamName, defaultInnings }: Props) {
+export default function TeamGameManager({ game: initialGame, teamName, defaultInnings, memo: initialMemo, memoError }: Props) {
   const router = useRouter()
   const [game, setGame] = useState(initialGame)
+  const [memo, setMemo] = useState(initialMemo)
   const [editing, setEditing] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(
+    memoError ? '試合は作成しましたが、メモを保存できませんでした。「試合情報を編集」から入れ直してください。' : null,
+  )
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  async function save(values: GameInfoInput): Promise<string | null> {
-    const { data, error } = await createClient()
+  async function save(values: GameInfoInput, nextMemo = ''): Promise<string | null> {
+    const sb = createClient()
+    const { data, error } = await sb
       .from('games')
       .update({ ...values, guest_team_name: null })
       .eq('id', game.id)
@@ -36,6 +44,14 @@ export default function TeamGameManager({ game: initialGame, teamName, defaultIn
     setGame(data as Game)
     // 打席入力の端末の記録が、この保存をほかの端末の保存と取り違えないように
     rebaseDraft(game.id, (data as Game).updated_at, { scheduledInnings: (data as Game).scheduled_innings })
+    // メモは管理者だけが読める game_memos に（空なら行を消す）
+    if (nextMemo !== memo) {
+      const { error: memoError } = nextMemo
+        ? await sb.from('game_memos').upsert({ game_id: game.id, memo: nextMemo })
+        : await sb.from('game_memos').delete().eq('game_id', game.id)
+      if (memoError) return '試合情報は保存しましたが、メモを保存できませんでした。もう一度お試しください。'
+      setMemo(nextMemo)
+    }
     setEditing(false)
     setNotice('試合情報を保存しました。')
     router.refresh()
@@ -74,12 +90,13 @@ export default function TeamGameManager({ game: initialGame, teamName, defaultIn
             initial={game}
             defaultInnings={defaultInnings}
             submitLabel="保存する"
+            initialMemo={memo}
             onSubmit={save}
             onCancel={() => setEditing(false)}
           />
         ) : (
           <>
-            <GameInfoSummary game={game} teamName={teamName} />
+            <GameInfoSummary game={game} teamName={teamName} memo={memo} />
             <button
               type="button"
               onClick={() => {

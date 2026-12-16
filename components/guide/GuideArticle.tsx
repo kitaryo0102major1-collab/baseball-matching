@@ -4,6 +4,7 @@ import { GUIDE_ARTICLES, GUIDE_MODIFIED, GUIDE_PUBLISHED, SCORE_RECORDING_GUIDE,
 import { SITE_NAME, SITE_URL } from '@/lib/seo'
 import { STAT_TOOL_PAGES } from '@/lib/statToolPages'
 import Breadcrumbs, { breadcrumbJsonLd, type Crumb } from '@/components/Breadcrumbs'
+import JsonLd from '@/components/JsonLd'
 
 export interface TocItem {
   id: string
@@ -60,7 +61,7 @@ export default function GuideArticle({
 
   return (
     <article className="max-w-md mx-auto px-4 py-6 space-y-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '<') }} />
+      <JsonLd data={jsonLd} />
 
       <header className="space-y-3">
         <Breadcrumbs items={crumbs} />

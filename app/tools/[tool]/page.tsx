@@ -3,6 +3,7 @@ import { pageMetadata, SITE_URL } from '@/lib/seo'
 import { computeTool, isStatToolId, STAT_TOOL_IDS, TOOL_EXAMPLES, TOOL_FIELDS, type ToolResult } from '@/lib/statTools'
 import { statToolPage } from '@/lib/statToolPages'
 import Breadcrumbs, { breadcrumbJsonLd, type Crumb } from '@/components/Breadcrumbs'
+import JsonLd from '@/components/JsonLd'
 import StatCalculator from '@/components/StatCalculator'
 import StatToolLinks from '@/components/StatToolLinks'
 
@@ -59,7 +60,7 @@ export default async function StatToolPage({ params }: Props) {
 
   return (
     <div className="max-w-md mx-auto px-4 py-6 space-y-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\u003c') }} />
+      <JsonLd data={jsonLd} />
 
       <div className="space-y-3">
         <Breadcrumbs items={crumbs} />

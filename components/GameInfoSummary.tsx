@@ -6,10 +6,12 @@ interface Props {
   game: Game
   // 自チーム名（チームの試合は teams.name、ゲストは guest_team_name）
   teamName: string | null
+  // チームの試合のメモ（管理者の画面だけで渡す）
+  memo?: string
 }
 
 // 試合情報の表示（ゲスト・チーム共通）
-export default function GameInfoSummary({ game, teamName }: Props) {
+export default function GameInfoSummary({ game, teamName, memo }: Props) {
   const ourName = teamName || '自チーム'
   const [top, bottom] = game.batting_first ? [ourName, game.opponent_name] : [game.opponent_name, ourName]
   const rows: [string, string][] = [
@@ -40,6 +42,12 @@ export default function GameInfoSummary({ game, teamName }: Props) {
           </div>
         ))}
       </dl>
+      {memo && (
+        <div className="text-sm">
+          <p className="text-xs text-[var(--ink-mute)]">メモ（チームの管理者だけが見られます）</p>
+          <p className="text-[var(--ink)] whitespace-pre-wrap break-words mt-1">{memo}</p>
+        </div>
+      )}
     </div>
   )
 }

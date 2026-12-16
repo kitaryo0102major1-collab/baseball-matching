@@ -12,6 +12,7 @@ import TeamScoreSheet from '@/components/TeamScoreSheet'
 
 interface Props {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ memo_error?: string }>
 }
 
 export async function generateMetadata({ params }: Props) {
@@ -20,8 +21,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 // チームの試合のスコアページ（スコアボード・打撃・投手、確定、打席の修正）と試合情報の編集
-export default async function TeamGamePage({ params }: Props) {
+export default async function TeamGamePage({ params, searchParams }: Props) {
   const { id } = await params
+  const { memo_error } = await searchParams
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
 
   const { supabase, teams, selectedTeam: team } = await requireMyTeams()
@@ -33,13 +35,23 @@ export default async function TeamGamePage({ params }: Props) {
   // 選択中のチームを切り替えたら、そのチームの試合一覧へ
   if (game.team_id !== team.id) redirect('/mypage/games')
 
-  const [{ data: lineups }, { data: players }, { data: pas }, { data: events }, { data: summaries }, { data: decisions }] = await Promise.all([
+  const [
+    { data: lineups },
+    { data: players },
+    { data: pas },
+    { data: events },
+    { data: summaries },
+    { data: decisions },
+    { data: memoRow },
+  ] = await Promise.all([
     supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),
     supabase.from('players').select('*').eq('team_id', team.id),
     supabase.from('plate_appearances').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
     supabase.from('runner_events').select('*').eq('game_id', game.id).order('seq', { ascending: true }),
     supabase.from('pitching_summaries').select('*').eq('game_id', game.id).order('order_no', { ascending: true }),
     supabase.from('pitching_decisions').select('*').eq('game_id', game.id),
+    // メモはチームの管理者だけが読める（game_memos）
+    supabase.from('game_memos').select('memo').eq('game_id', game.id).maybeSingle(),
   ])
 
   return (
@@ -63,7 +75,14 @@ export default async function TeamGamePage({ params }: Props) {
         summaries={(summaries ?? []) as PitchingSummaryRow[]}
         decisions={(decisions ?? []) as PitchingDecisionRow[]}
       />
-      <TeamGameManager key={game.id} game={game} teamName={team.name} defaultInnings={team.innings_per_game ?? DEFAULT_INNINGS} />
+      <TeamGameManager
+        key={game.id}
+        game={game}
+        teamName={team.name}
+        defaultInnings={team.innings_per_game ?? DEFAULT_INNINGS}
+        memo={(memoRow?.memo as string | undefined) ?? ''}
+        memoError={memo_error === '1'}
+      />
     </div>
   )
 }

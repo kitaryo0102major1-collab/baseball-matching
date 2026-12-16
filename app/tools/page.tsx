@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { pageMetadata, SITE_URL } from '@/lib/seo'
 import { STAT_TOOL_PAGES, TOOLS_INDEX_DESCRIPTION, TOOLS_INDEX_TITLE } from '@/lib/statToolPages'
 import Breadcrumbs, { breadcrumbJsonLd, type Crumb } from '@/components/Breadcrumbs'
+import JsonLd from '@/components/JsonLd'
 import StatToolLinks from '@/components/StatToolLinks'
 
 // 成績の計算ツールの一覧（静的ページ）
@@ -34,7 +35,7 @@ const jsonLd = [
 export default function ToolsPage() {
   return (
     <div className="max-w-md mx-auto px-4 py-6 space-y-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\u003c') }} />
+      <JsonLd data={jsonLd} />
 
       <div className="space-y-3">
         <Breadcrumbs items={crumbs} />

@@ -92,14 +92,16 @@ interface Props {
   defaultInnings: number
   submitLabel: string
   busyLabel?: string
-  // 失敗したらエラーメッセージを返す
-  onSubmit: (values: GameInfoInput) => Promise<string | null>
+  // チームの試合のメモ（game_memos）。渡したときだけ入力欄を出す（ゲストの試合はメモなし）
+  initialMemo?: string
+  // 失敗したらエラーメッセージを返す。memo は入力欄を出したときだけ（空なら ''）
+  onSubmit: (values: GameInfoInput, memo?: string) => Promise<string | null>
   onCancel?: () => void
 }
 
-type Errors = Partial<Record<'game_date' | 'guest_team_name' | 'opponent_name' | 'venue' | 'tournament_name', string>>
+type Errors = Partial<Record<'game_date' | 'guest_team_name' | 'opponent_name' | 'venue' | 'tournament_name' | 'memo', string>>
 
-export default function GameInfoForm({ isGuest, initial, defaultInnings, submitLabel, busyLabel, onSubmit, onCancel }: Props) {
+export default function GameInfoForm({ isGuest, initial, defaultInnings, submitLabel, busyLabel, initialMemo, onSubmit, onCancel }: Props) {
   const [gameDate, setGameDate] = useState(initial?.game_date ?? todayJST())
   const [teamName, setTeamName] = useState(initial?.guest_team_name ?? '')
   const [opponentName, setOpponentName] = useState(initial?.opponent_name ?? '')
@@ -111,6 +113,8 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
   const [defenseMode, setDefenseMode] = useState<DefenseMode>(initial?.defense_mode ?? 'summary')
   const [lineupSize, setLineupSize] = useState(initial?.lineup_size ?? STANDARD_LINEUP_SIZE)
   const [useDh, setUseDh] = useState(initial?.use_dh ?? false)
+  const showMemo = initialMemo !== undefined
+  const [memo, setMemo] = useState(initialMemo ?? '')
 
   const [errors, setErrors] = useState<Errors>({})
   const [battingError, setBattingError] = useState(false)
@@ -130,6 +134,7 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
     if (venue.trim().length > GAME_TEXT_LIMITS.venue) e.venue = `${GAME_TEXT_LIMITS.venue}文字以内にしてください`
     if (gameType === '公式戦' && tournamentName.trim().length > GAME_TEXT_LIMITS.tournament_name)
       e.tournament_name = `${GAME_TEXT_LIMITS.tournament_name}文字以内にしてください`
+    if (showMemo && memo.trim().length > GAME_TEXT_LIMITS.memo) e.memo = `${GAME_TEXT_LIMITS.memo}文字以内にしてください`
     return e
   }
 
@@ -154,7 +159,7 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
       defense_mode: defenseMode,
       lineup_size: lineupSize,
       use_dh: useDh,
-    })
+    }, showMemo ? memo.trim() : undefined)
     setBusy(false)
     if (error) setSubmitError(error)
   }
@@ -353,6 +358,23 @@ export default function GameInfoForm({ isGuest, initial, defaultInnings, submitL
           <span className="block text-xs text-[var(--ink-mute)] mt-0.5">投手は打順に入らず、代わりに指名打者が打ちます。</span>
         </span>
       </label>
+
+      {showMemo && (
+        <div>
+          <Label htmlFor="game-memo">メモ（任意）</Label>
+          <textarea
+            id="game-memo"
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+            maxLength={GAME_TEXT_LIMITS.memo}
+            rows={3}
+            autoComplete="off"
+            className={`${INPUT_CLASS} ${borderFor(errors.memo)} resize-y`}
+          />
+          <p className="text-xs text-[var(--ink-mute)] mt-1">メモはチームの管理者だけが見られます</p>
+          {errorText(errors.memo)}
+        </div>
+      )}
 
       {submitError && <p className="text-sm text-[#A3462B]">{submitError}</p>}
 

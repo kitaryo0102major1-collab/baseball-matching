@@ -32,6 +32,8 @@ export const GAME_TEXT_LIMITS = {
   opponent_name: 50,
   venue: 100,
   tournament_name: 100,
+  // チームの試合のメモ（game_memos。チームの管理者だけが読める）
+  memo: 1000,
 } as const
 
 // 得点は runner_events の to_base = 'H' の行。相手の得点は、合計モードなら回ごとの得点の和

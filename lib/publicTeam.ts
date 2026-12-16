@@ -82,14 +82,14 @@ export type GameSummary = ReturnType<typeof gameSummary>
 export const RESULT_LABELS = { 勝: '勝ち', 敗: '負け', 分: '引き分け' } as const
 
 // 公開チームの確定した試合を1件、記録ごと読む（入力中の試合・ほかのチームの試合・非公開のチームは null → 404）。
-// 試合ページと OGP 画像で共通。games.memo（チームのメモ）は公開ページに出さない
+// 試合ページと OGP 画像で共通（チームのメモは game_memos にあり、管理者しか読めない）
 export const getPublicGame = cache(async (teamId: string, gameId: string) => {
   if (!isUuid(gameId)) return null
   const team = await getPublicTeam(teamId)
   if (!team) return null
   const { data } = await supabase.from('games').select('*').eq('id', gameId).eq('team_id', team.id).eq('status', '確定').maybeSingle()
   if (!data) return null
-  const game = { ...(data as Game), memo: null }
+  const game = data as Game
 
   const [{ data: lineups }, { data: pas }, { data: events }, { data: summaries }, { data: decisions }] = await Promise.all([
     supabase.from('game_lineups').select('*').eq('game_id', game.id).order('created_at', { ascending: true }),

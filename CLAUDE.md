@@ -85,7 +85,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `scorebookGuide.ts`: スコアブックの書き方ガイドの記事一覧（並び順＝前後の記事、タイトル・説明文・関連ツール）、`GUIDE_DRAFT`・Article の公開日と更新日（内容を直したら `GUIDE_MODIFIED` を更新）、`guideMetadata()`
 - `stats.ts`: チームの基本成績の集計（純粋な関数。テストあり）。`computeStats()` 確定した試合だけを打撃・投手・チームに集計（選手は `game_lineups.player_id` でまとめる。投手は合計モードなら `pitching_summaries`、1打席ずつなら `computePitchingLines()`。防御率・奪三振率・与四球率は `innings_per_game` で換算、勝率は引き分けを除く。出塁率・長打率・OPS・WHIP、得点圏打率（`runners_before & 6`）・対右／対左の打率（`opp_pitcher_throws`、左右なしの打席は除く）も出す。得点圏・対左右は打席の記録からだけ計算し、打数0なら null で「-」。式は `statFormulas.ts`）、`filterGames()` 年度・種類・大会の絞り込み、`seasonsOf()`・`tournamentsOf()`、`formatRate()`・`formatEra()`、規定 `qualification()`・`isQualifiedBatter()`・`isQualifiedPitcher()`・`formatQualify()`。ランキング `computeRankings()`（打撃: 首位打者・最多本塁打・打点・安打・盗塁・最高出塁率・OPS、投手: 最優秀防御率・最多勝・奪三振・セーブ・最高WHIP（低い順）。上位3位まで、同じ値は同順位で3位に並べば全員。率の部門は規定以上だけで、いなければ `noQualified`。数の部門は0を載せない。`exclude` で助っ人を除く）
 - `teamStatsData.ts`: `loadTeamStatsGames()` チームの確定した試合を成績の集計の形（`StatsGame`）で読む（サーバー専用。成績の画面と選手の個人ページ、公開ページで共通。クライアントは引数で渡す）
-- `publicTeam.ts`: 公開ページの読み込み（サーバー専用、匿名クライアント）。`getPublicTeam()`（`stats_public` のチームだけ、ほかは null）、`getPublicPlayers()`（`player_profiles`）、`getPublicStatsGames()`（`guest_name` を外す）、`getPublicGame()`（試合1件を記録ごと。`memo` は外す）、`publicTeamPaths()`、`publicOgPaths()`、`statsSettings()`、`gameSummary()`
+- `publicTeam.ts`: 公開ページの読み込み（サーバー専用、匿名クライアント）。`getPublicTeam()`（`stats_public` のチームだけ、ほかは null）、`getPublicPlayers()`（`player_profiles`）、`getPublicStatsGames()`（`guest_name` を外す）、`getPublicGame()`（試合1件を記録ごと）、`publicTeamPaths()`、`publicOgPaths()`、`statsSettings()`、`gameSummary()`
 - `statColumns.ts`: 成績の表の列（`BATTING_COLUMNS`・`PITCHING_COLUMNS`）。成績の画面と選手の個人ページで共通
 - `playerStats.ts`: 選手の個人ページの集計（純粋な関数。テストあり）。`playerStats()` 期間の成績（`computeStats()` からその選手の行を取り出すので成績の画面と一致）、`seasonTable()` 年度別＋通算、`gameLogs()` 試合ごとの記録、`sprayPoints()`・`filterSpray()`・`sprayShares()` 打球方向の分布図（左・中・右は打球方向の守備位置で分け（左＝三・遊・左、中＝投・捕・中、右＝一・二・右）、位置がなければ本塁からの角度。ゴロ／フライ・ライナーは結果から（安打・失策出塁は種類なし））
 - `lineup.ts`: 打順と交代の扱い（`LineupRow`、今その打順にいる人 `currentRow()`、守備位置の重複、再出場できる人、交代の種類）。ゲストが前に使った名前（localStorage `guest_player_names`）と、名簿の案内を閉じた印（`hide_roster_tip`）
@@ -182,6 +182,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `players` | 選手名簿（本名 `real_name` を含む） | 管理者のみ | 管理者 |
 | `player_profiles`（ビュー） | 選手の公開情報（`real_name` なし）。成績公開チームと自チームの選手だけ返す | 誰でも | 不可 |
 | `games` | 試合。`team_id` が null ならゲストの試合 | チームの試合: 管理者か `stats_public` なら誰でも。ゲストの試合: 直接は読めない | チームの試合: 管理者。ゲストの試合: 関数経由のみ |
+| `game_memos` | チームの試合のメモ（1試合1行、1000文字まで）。`games.memo` から移した（マイグレーション `20261216000000_game_memos_admin_only.sql`） | 管理者のみ（`can_edit_game`。成績公開でも anon・ほかのログインユーザーは読めない） | 管理者 |
 | `game_lineups` | 打順・出場（先発と交代）。チームは `player_id`、ゲストは `guest_name`（と任意の `guest_bats`、`guest_throws`） | 試合と同じ（`can_view_game`） | 試合と同じ（`can_edit_game`） |
 | `plate_appearances` | 打席。攻撃は `batter_lineup_id`、守備は `opponent_batting_slot` ＋ `pitcher_lineup_id` | 同上 | 同上 |
 | `runner_events` | 走者の動き。打席の間の盗塁などは `plate_appearance_id` が null | 同上 | 同上 |
@@ -213,7 +214,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `game_lineups_check_player`: チームの試合は同じチームの名簿の選手が必須、ゲストの試合は `player_id` 不可
 - `games_check_links`: `opponent_team_id`、`source_post_id` はチームの試合だけ
 - 選手は試合に出ていると削除できない（退団は `active = false`）。チーム削除では試合・選手ごと消える
-- 試合の画面: 試合情報のフォーム `GameInfoForm` はゲスト・チーム共通（自チーム名はゲストだけ）。終わり方（`end_reason`）は確定時に入れるのでフォームにない。打順人数は「9人／全員打ち（10〜30人）」。予定イニングの初期値はチームなら `teams.innings_per_game`、ゲストは7
+- 試合の画面: 試合情報のフォーム `GameInfoForm` はゲスト・チーム共通（自チーム名はゲストだけ）。終わり方（`end_reason`）は確定時に入れるのでフォームにない。打順人数は「9人／全員打ち（10〜30人）」。予定イニングの初期値はチームなら `teams.innings_per_game`、ゲストは7。メモはチームの試合だけ（`initialMemo` を渡したときに入力欄を出し、下に「メモはチームの管理者だけが見られます」）。保存は `game_memos` に upsert（空なら delete）で、games の updated_at は変えない。ゲストの試合にはメモがない（`create_guest_game`・`save_guest_game` は memo を受け取らない）
 - ゲストの試合の画面は匿名クライアント（`@/lib/supabase`）で関数を呼ぶ。試合情報だけを保存するときも、`get_score_game` で読んだ子の行を `save_guest_game` にそのまま送り返す（送らないと消える）
 - 打順と交代（`game_lineups`）: 先発は `entry_type = 先発`・`entered_at` null。交代は同じ `batting_slot` に行を足し、`entered_at`（何打席目から）→ `created_at` の順に並べて最後の行が今いる人。臨時代走・臨時代打は今いる人に数えない。投手交代は `entry_type = 守備`・`position = 1`。DH のときの投手は `batting_slot` null の行。再出場は先発で出て今は交代している人だけ
 - 試合の記録の端末保存と送信（`useGameRecords`）:

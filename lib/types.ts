@@ -254,7 +254,6 @@ export interface Game {
   // 相手の打順の名前（打順番号 = 位置 + 1、名前は任意）。守備を「相手も1打席ずつ」で記録する試合で使う
   opponent_lineup: string[]
   status: GameStatus
-  memo: string | null
   created_at: string
   updated_at: string
 }
