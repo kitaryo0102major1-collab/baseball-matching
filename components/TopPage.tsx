@@ -7,7 +7,6 @@ import { todayJST } from '@/lib/dates'
 import type { MatchPostWithTeam } from '@/lib/types'
 import { POST_WITH_TEAM_SELECT } from '@/lib/postQueries'
 import PostCard from '@/components/PostCard'
-import { POPULAR_PREFECTURES } from '@/lib/prefectures'
 
 const HOW_TO_STEPS = [
   {
@@ -104,7 +103,6 @@ function HowToAccordion() {
 }
 
 export default function TopPage() {
-  const [prefectureCounts, setPrefectureCounts] = useState<Record<string, number>>({})
   const [recentPosts, setRecentPosts] = useState<MatchPostWithTeam[]>([])
   const shown = useSyncExternalStore(subscribeHomeMarks, isGuestTopShown, () => false)
   const loaded = useRef(false)
@@ -113,24 +111,6 @@ export default function TopPage() {
     if (!shown || loaded.current) return
     loaded.current = true
     const today = todayJST()
-
-    async function loadCounts() {
-      const { data } = await supabase
-        .from('match_posts')
-        .select('prefecture')
-        .eq('post_type', 'match')
-        .eq('status', '募集中')
-        .gte('game_date', today)
-        .in('prefecture', POPULAR_PREFECTURES)
-
-      if (data) {
-        const tally: Record<string, number> = {}
-        for (const row of data) {
-          if (row.prefecture) tally[row.prefecture] = (tally[row.prefecture] ?? 0) + 1
-        }
-        setPrefectureCounts(tally)
-      }
-    }
 
     async function loadRecent() {
       const { data } = await supabase
@@ -145,7 +125,6 @@ export default function TopPage() {
       if (data) setRecentPosts(data as unknown as MatchPostWithTeam[])
     }
 
-    loadCounts()
     loadRecent()
   }, [shown])
 
@@ -176,20 +155,6 @@ export default function TopPage() {
               <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />
               <h2 className="font-bold text-[var(--ink)]">募集を探す</h2>
             </div>
-
-            {POPULAR_PREFECTURES.some((p) => prefectureCounts[p]) && (
-              <div className="flex flex-wrap gap-2 mb-4">
-                {POPULAR_PREFECTURES.filter((p) => prefectureCounts[p]).map((p) => (
-                  <Link
-                    key={p}
-                    href={`/posts?prefecture=${encodeURIComponent(p)}`}
-                    className="text-sm px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--green)] transition-colors"
-                  >
-                    {p} <span className="text-[var(--ink-mute)]">{prefectureCounts[p]}</span>
-                  </Link>
-                ))}
-              </div>
-            )}
 
             <div className="grid grid-cols-3 gap-2">
               <Link
