@@ -60,6 +60,9 @@ export interface PlateAppearance {
   rbi: number
   outs_on_play: number
   runners_before: number
+  // 球数（数えていなければ null）と1球ずつの記録（B=ボール、S=ストライク、F=ファウル、X=打球）
+  pitches?: number | null
+  pitch_sequence?: string | null
 }
 
 export interface RunnerEvent {

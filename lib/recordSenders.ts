@@ -24,9 +24,11 @@ const PA_COLUMNS = [
   'rbi',
   'outs_on_play',
   'runners_before',
+  'pitches',
+  'pitch_sequence',
 ]
 const DECISION_COLUMNS = ['id', 'lineup_id', 'decision']
-const SUMMARY_COLUMNS = ['id', 'lineup_id', 'order_no', 'outs', 'bf', 'h', 'r', 'er', 'bb', 'hbp', 'so', 'hr']
+const SUMMARY_COLUMNS = ['id', 'lineup_id', 'order_no', 'outs', 'bf', 'h', 'r', 'er', 'bb', 'hbp', 'so', 'hr', 'pitches']
 const EVENT_COLUMNS = [
   'id',
   'plate_appearance_id',

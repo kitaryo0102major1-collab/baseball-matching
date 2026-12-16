@@ -68,7 +68,7 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 - `ogFont.ts`: OGP 画像用の日本語フォントの読み込み `loadJapaneseFont()`
 - `og/`: OGP 画像・シェア画像の部品（ImageResponse 用）。`brand.tsx` 色・ロゴ `BrandMark`・文字の幅の見積もり `fitText()`／`fitFontSize()`（Satori は文字幅を測れないので、長いチーム名は文字数で切る）・`ogImage()`（使う文字だけフォントを読む）。`scoreboardImage.tsx` スコアボードの画像 `scoreboardImage()` と、試合の記録から作る `scoreboardFromRecords()`（シェア画像でも使う）。`teamImages.tsx` 公開チームの共通画像・成績の画像
 - `publicTeamJsonLd.ts`: 公開チームのページのパンくず `publicTeamCrumbs()` と構造化データ（`sportsTeamLd()`・`sportsEventLd()`・`breadcrumbLd()`）。出力は `components/JsonLd.tsx`（`<` をエスケープする）
-- `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲・チーム設定「成績の設定」の初期値と範囲）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
+- `games.ts`: 試合の定数（種類・守備の記録方式とその説明・予定イニングと打順人数の範囲・チーム設定「成績の設定」の初期値と範囲・少年野球の区分 `TEAM_CATEGORIES`／球数の数え方 `PITCH_COUNT_MODES`／区分ごとの球数の上限 `PITCH_LIMIT_PRESETS`）と計算（`gameScore()` 得点、`gameResult()` 勝敗、`seasonYear()`・`seasonRange()`・`seasonLabel()` 年度、`gameDateLabel()`）
 - `scoring/`: スコアの計算（画面・保存から独立した純粋な関数。テストあり）
   - `notation.ts`: `plateNotation()` 打席の短い表記（「右安」「遊ゴ」「三振」「四球」「左本」「左２」「中飛」「遊失」など。位置は打球方向、なければ守備者の並びの最初）
   - `boxscore.ts`: `computeBoxScore()` スコアページの集計（回ごとの得点。後攻が勝って行わなかった裏は x、サヨナラは「2x」。安打・失策、打撃の表（交代した人は字下げの行、同じ人の守備位置の変更は1行）、相手の打撃、投手）。`errorsByFielder()` 守備の失策をその時その守備位置にいた選手に付ける（打席の失策出塁は `fielders` の最後の数字、打席の間の失策は `runner_events.error_position`）
@@ -190,6 +190,17 @@ Next.js 16（App Router）/ Supabase / Tailwind / TypeScript。main に push す
 | `pitching_decisions` | 勝・敗・S・H（W/L/S は1試合1人まで） | 同上 | 同上 |
 | `player_season_imports` | 過去データ（選手ごとの年度合計、`p_` 始まりが投手） | 管理者か `stats_public` なら誰でも | 管理者 |
 | `guest_game_secrets` | ゲストの試合の編集用トークンのハッシュと作った端末 | 不可（関数だけ） | 不可（関数だけ） |
+| `team_share_links` | 保護者向けリンク（1チーム1行。トークンのハッシュ・発行日・停止）。下の「少年野球対応」 | 不可（関数だけ） | 不可（関数だけ） |
+
+少年野球対応（仕様は `docs/score-spec.md` の「9. 少年野球対応」。マイグレーション `20261216100000_youth_baseball.sql`。データだけで画面はまだない）:
+
+- `teams`: `team_category`（`一般`／`学童`／`中学`／`その他`、初期値 `一般`。`team_profiles` の末尾にも追加）、球数の上限 `pitch_limit_day`・`pitch_limit_week`・低学年（4年生以下）の `pitch_limit_day_lower`・`pitch_limit_week_lower`（null なら警告なし。公開しない）、`pitch_warn_margin`（警告の余裕、初期10）。学童の初期値（70・210・60・180）は DB には入れず、区分を選んだときに画面で `PITCH_LIMIT_PRESETS`（`lib/games.ts`）を入れる
+- `players.grade`（任意）: 1〜6=小学1〜6年、7〜9=中1〜中3。低学年は `grade <= 4`（`LOWER_GRADE_MAX`）。`player_profiles` には出さない
+- `games.pitch_count_mode`（`none`／`per_pitch`／`per_pa`、初期値 `none`）、`games.guest_pitch_limit`（ゲストの試合の1日の上限。チームの試合では null だけ（check 制約）。`import_guest_game` で null にする）
+- `plate_appearances.pitches`（球数、数えていなければ null）・`pitch_sequence`（`B`=ボール、`S`=ストライク、`F`=ファウル、`X`=打球。`^[BSFX]{0,99}$`）、`pitching_summaries.pitches`。数値はすべて0以上の check 制約
+- 端末保存と送信: `PlateAppearance` と `PitchingSummaryRow` に任意の `pitches`（・`pitch_sequence`）。チームの送信は `PA_COLUMNS`・`SUMMARY_COLUMNS` に含め、ゲストは `save_guest_game` が保存する。`create_guest_game`・`save_guest_game` は `pitch_count_mode`・`guest_pitch_limit` も受け取る（送らなければ今の値を残す）
+- 保護者向けリンクの関数（security definer）: `issue_team_share_link(p_team_id)` → トークン平文（管理者のみ。発行と作り直しで古いトークンは無効。平文を受け取れるのはこの時だけ）、`set_team_share_link_disabled(p_team_id, p_disabled)`（管理者のみ。停止・再開）、`get_team_share_link(p_team_id)` → `(issued_at, disabled)`（管理者のみ）、`get_shared_team_stats(p_token)` → jsonb（誰でも。トークンが違うか停止中なら null。`team`（公開情報と成績の設定・球数の上限）、`players`（表示名など。`real_name`・学年は返さず `lower_grade` だけ）、`games`（確定した試合ごとに `game`・`lineups`（`name` は表示名、`guest_name` なし）・`plate_appearances`・`runner_events`・`pitching_summaries`・`pitching_decisions`）。`opponent_lineup`（相手の子どもの名前）・`guest_pitch_limit`・メモは返さない）
+- 未実装: 学童・中学のチームの一般公開を試合一覧とスコアボードだけにする制限（今は区分を変える画面がない）。公開ページの画面と合わせて RLS・関数に入れる
 
 データの決まり:
 

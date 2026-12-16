@@ -102,12 +102,24 @@ export interface TeamProfile {
   qualify_pa_rate?: number
   qualify_ip_rate?: number
   season_start_month?: number
+  // 少年野球の区分（team_profiles にもある）
+  team_category?: TeamCategory
 }
 
 export interface Team extends TeamProfile {
   created_by: string | null
   contact_public: boolean
+  // 球数の上限（null なら警告なし）。低学年は4年生以下（players.grade <= 4）。管理者だけが読める
+  pitch_limit_day?: number | null
+  pitch_limit_week?: number | null
+  pitch_limit_day_lower?: number | null
+  pitch_limit_week_lower?: number | null
+  // 上限の何球前から警告するか
+  pitch_warn_margin?: number
 }
+
+// チームの区分（少年野球対応）
+export type TeamCategory = '一般' | '学童' | '中学' | 'その他'
 
 export type TeamInput = Omit<Team, 'id' | 'created_by' | 'created_at' | 'updated_at'>
 
@@ -219,10 +231,12 @@ export interface Player {
   active: boolean
   created_at: string
   updated_at: string
+  // 学年（任意）。1〜6 が小学1〜6年、7〜9 が中1〜中3
+  grade?: number | null
 }
 
-// 選手の公開情報（player_profiles ビュー）。本名（real_name）を含まない
-export type PlayerProfile = Omit<Player, 'real_name' | 'updated_at'>
+// 選手の公開情報（player_profiles ビュー）。本名（real_name）・学年を含まない
+export type PlayerProfile = Omit<Player, 'real_name' | 'updated_at' | 'grade'>
 
 export type PlayerInput = Pick<Player, 'real_name' | 'display_name' | 'number' | 'throws' | 'bats' | 'positions' | 'is_helper' | 'active'>
 
@@ -231,6 +245,8 @@ export type GameType = '練習試合' | '公式戦'
 export type DefenseMode = 'summary' | 'detailed'
 export type GameStatus = '入力中' | '確定'
 export type EndReason = '通常' | '時間切れ' | 'コールド' | '没収'
+// 球数の数え方（数えない／1球ずつ／打席ごと）
+export type PitchCountMode = 'none' | 'per_pitch' | 'per_pa'
 
 export interface Game {
   id: string
@@ -254,6 +270,9 @@ export interface Game {
   // 相手の打順の名前（打順番号 = 位置 + 1、名前は任意）。守備を「相手も1打席ずつ」で記録する試合で使う
   opponent_lineup: string[]
   status: GameStatus
+  // 球数の数え方と、ゲストの試合の1日の球数の上限（null なら警告なし。チームの試合は常に null）
+  pitch_count_mode?: PitchCountMode
+  guest_pitch_limit?: number | null
   created_at: string
   updated_at: string
 }

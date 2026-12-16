@@ -1,4 +1,4 @@
-import type { DefenseMode, Game, GameType } from './types'
+import type { DefenseMode, Game, GameType, PitchCountMode, TeamCategory } from './types'
 
 export const GAME_TYPES: GameType[] = ['練習試合', '公式戦']
 
@@ -26,6 +26,29 @@ export const MAX_QUALIFY_RATE = 9.9
 // 打順の人数。9人を超えるのは全員打ち
 export const STANDARD_LINEUP_SIZE = 9
 export const MAX_LINEUP_SIZE = 30
+
+// 少年野球対応（docs/score-spec.md「9. 少年野球対応」）。値は teams・games の check 制約と同じ
+export const TEAM_CATEGORIES: TeamCategory[] = ['一般', '学童', '中学', 'その他']
+// 球数を数える区分（新しい試合の初期値を「1球ずつ」にする）
+export const YOUTH_CATEGORIES: TeamCategory[] = ['学童', '中学']
+export const PITCH_COUNT_MODES: { value: PitchCountMode; label: string }[] = [
+  { value: 'none', label: '数えない' },
+  { value: 'per_pitch', label: '1球ずつ' },
+  { value: 'per_pa', label: '打席ごと' },
+]
+// 区分を選んだときに入れる球数の上限（null は警告なし）。団体・大会で違うのでチームで変えられる
+export const PITCH_LIMIT_PRESETS: Record<
+  TeamCategory,
+  { day: number | null; week: number | null; dayLower: number | null; weekLower: number | null }
+> = {
+  一般: { day: null, week: null, dayLower: null, weekLower: null },
+  学童: { day: 70, week: 210, dayLower: 60, weekLower: 180 },
+  中学: { day: null, week: null, dayLower: null, weekLower: null },
+  その他: { day: null, week: null, dayLower: null, weekLower: null },
+}
+export const DEFAULT_PITCH_WARN_MARGIN = 10
+// 低学年（低学年の上限を使う）は4年生以下（players.grade。1〜6=小学、7〜9=中1〜中3）
+export const LOWER_GRADE_MAX = 4
 
 export const GAME_TEXT_LIMITS = {
   guest_team_name: 50,

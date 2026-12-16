@@ -23,6 +23,8 @@ export interface PitchingSummaryRow {
   hbp: number
   so: number
   hr: number
+  // 数えた球数（数えていなければ null）
+  pitches?: number | null
 }
 
 // 投手の勝・敗・S・H（pitching_decisions の行）
